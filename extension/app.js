@@ -41,15 +41,75 @@ function weekdayOptions(selected) {
   }).join('');
 }
 
-function courseTimeText(c) {
+var ROW_H = 62;
+
+function maxPeriod() {
   var times = parsePeriodTimes();
-  var a = times[c.startPeriod], b = times[c.endPeriod];
-  if (a && b) return a[0] + '–' + b[1];
-  return '第' + c.startPeriod + '-' + c.endPeriod + '节';
+  var keys = Object.keys(times).map(Number);
+  var fromCourses = courses.reduce(function (m, c) { return Math.max(m, c.endPeriod || 0); }, 0);
+  return Math.max(11, fromCourses, keys.length ? Math.max.apply(null, keys) : 0);
 }
 
-function editPanel(c, i) {
-  return '<div class="edit-panel" data-panel="' + i + '">' +
+function render() {
+  var wrap = document.getElementById('gridWrap');
+  if (!courses.length) {
+    wrap.innerHTML = '<p class="empty">还没有课程。回到课表页点插件读取，或点右上角 ··· 手动添加。</p>';
+    renderSummary();
+    return;
+  }
+  var days = [1, 2, 3, 4, 5];
+  if (courses.some(function (c) { return c.weekday === 6; })) days.push(6);
+  if (courses.some(function (c) { return c.weekday === 7; })) days.push(7);
+  var periods = maxPeriod();
+  var times = parsePeriodTimes();
+  var html = '<div class="week-grid" style="grid-template-columns:44px repeat(' +
+    days.length + ',1fr)">';
+  html += '<div></div>' + days.map(function (d) {
+    return '<div class="day-head">' + WEEKDAY_NAMES[d - 1] + '</div>';
+  }).join('');
+  // 节次标签列 + 每天一列（课程绝对定位）
+  html += '<div>' + Array.from({ length: periods }, function (_, i) {
+    var t = times[i + 1];
+    return '<div class="period-label" style="height:' + ROW_H + 'px"><b>' + (i + 1) + '</b>' +
+      (t ? t[0] : '') + '</div>';
+  }).join('') + '</div>';
+  days.forEach(function (d) {
+    html += '<div class="day-col" style="height:' + periods * ROW_H + 'px">';
+    var dayCourses = courses.map(function (c, i) { return { c: c, i: i }; })
+      .filter(function (x) { return x.c.weekday === d; });
+    // 同一时段多门课（不同周次）并排分宽
+    dayCourses.forEach(function (x) {
+      var overlap = dayCourses.filter(function (y) {
+        return y.c.startPeriod <= x.c.endPeriod && x.c.startPeriod <= y.c.endPeriod;
+      });
+      var slot = overlap.indexOf(x);
+      var width = 100 / overlap.length;
+      var top = (x.c.startPeriod - 1) * ROW_H + 3;
+      var height = (x.c.endPeriod - x.c.startPeriod + 1) * ROW_H - 6;
+      var sub = [x.c.location, KebiaoParser.weeksToText(x.c.weeks)].filter(Boolean).join(' · ');
+      html += '<button class="course-block" data-open="' + x.i + '" style="top:' + top +
+        'px;height:' + height + 'px;left:calc(' + slot * width + '% + 3px);right:auto;width:calc(' +
+        width + '% - 6px)">' +
+        '<span class="cb-name">' + esc(x.c.name || '未命名课程') + '</span>' +
+        (sub ? '<span class="cb-sub">' + esc(sub) + '</span>' : '') + '</button>';
+    });
+    html += '</div>';
+  });
+  html += '</div>';
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('[data-open]').forEach(function (btn) {
+    btn.addEventListener('click', function () { openSheet(Number(btn.getAttribute('data-open'))); });
+  });
+  renderSummary();
+}
+
+var sheetIndex = -1;
+
+function openSheet(i) {
+  sheetIndex = i;
+  var c = courses[i];
+  document.getElementById('sheetBody').innerHTML =
+    '<h2>' + esc(c.name || '新课程') + '</h2>' +
     '<div class="edit-grid">' +
     '<div class="span2"><label>课程</label><input data-f="name" value="' + esc(c.name) + '"></div>' +
     '<div><label>星期</label><select data-f="weekday">' + weekdayOptions(c.weekday) + '</select></div>' +
@@ -60,83 +120,54 @@ function editPanel(c, i) {
     '<div><label>地点</label><input data-f="location" value="' + esc(c.location) + '"></div>' +
     '<div><label>教师</label><input data-f="teacher" value="' + esc(c.teacher) + '"></div>' +
     '</div>' +
-    '<button class="del-course" data-del="' + i + '">删除这门课</button></div>';
+    '<div class="sheet-actions">' +
+    '<button class="del-course" id="sheetDelete">删除</button>' +
+    '<button class="btn-primary" id="sheetDone">完成</button></div>';
+  document.getElementById('sheetBackdrop').hidden = false;
+  document.getElementById('sheet').hidden = false;
+  document.getElementById('sheetDone').addEventListener('click', closeSheet);
+  document.getElementById('sheetDelete').addEventListener('click', function () {
+    courses.splice(sheetIndex, 1);
+    sheetIndex = -1;
+    document.getElementById('sheetBackdrop').hidden = true;
+    document.getElementById('sheet').hidden = true;
+    render();
+  });
 }
 
-function render() {
-  var body = document.getElementById('courseBody');
-  if (!courses.length) {
-    body.innerHTML = '<p class="empty">还没有课程。回到课表页点插件读取，或在下面手动添加。</p>';
-  } else {
-    var html = '';
-    for (var wd = 1; wd <= 7; wd++) {
-      var idx = courses.map(function (c, i) { return i; })
-        .filter(function (i) { return courses[i].weekday === wd; })
-        .sort(function (a, b) { return courses[a].startPeriod - courses[b].startPeriod; });
-      if (!idx.length) continue;
-      html += '<div class="day-group"><div class="day-title">' + WEEKDAY_NAMES[wd - 1] + '</div>';
-      idx.forEach(function (i) {
-        var c = courses[i];
-        var sub = [c.location, c.teacher, KebiaoParser.weeksToText(c.weeks)]
-          .filter(Boolean).join(' · ');
-        html += '<div class="course-row" data-i="' + i + '">' +
-          '<button class="course-head" data-toggle="' + i + '">' +
-          '<span class="course-time">' + esc(courseTimeText(c)) + '</span>' +
-          '<span class="course-main"><span class="course-name">' + esc(c.name || '未命名课程') + '</span>' +
-          (sub ? '<span class="course-sub">' + esc(sub) + '</span>' : '') + '</span>' +
-          '<span class="chevron' + (expandedIndex === i ? ' open' : '') + '">›</span></button>' +
-          (expandedIndex === i ? editPanel(c, i) : '') + '</div>';
-      });
-      html += '</div>';
-    }
-    body.innerHTML = html;
-  }
-  document.getElementById('courseCount').textContent =
-    courses.length ? '共 ' + courses.length + ' 条，点开可修改' : '';
-  body.querySelectorAll('[data-toggle]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      collect();
-      var i = Number(btn.getAttribute('data-toggle'));
-      expandedIndex = expandedIndex === i ? -1 : i;
-      render();
-    });
-  });
-  body.querySelectorAll('[data-del]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      collect();
-      courses.splice(Number(btn.getAttribute('data-del')), 1);
-      expandedIndex = -1;
-      render();
-    });
-  });
-  body.querySelectorAll('[data-f]').forEach(function (input) {
-    input.addEventListener('change', function () { collect(); renderSummary(); });
-  });
-  renderSummary();
+function closeSheet() {
+  collect();
+  document.getElementById('sheetBackdrop').hidden = true;
+  document.getElementById('sheet').hidden = true;
+  sheetIndex = -1;
+  render();
 }
 
 function collect() {
-  document.querySelectorAll('#courseBody .edit-panel').forEach(function (panel) {
-    var i = Number(panel.getAttribute('data-panel'));
-    var c = courses[i];
-    if (!c) return;
-    panel.querySelectorAll('[data-f]').forEach(function (input) {
+  if (sheetIndex >= 0 && courses[sheetIndex]) {
+    var c = courses[sheetIndex];
+    document.querySelectorAll('#sheetBody [data-f]').forEach(function (input) {
       var f = input.getAttribute('data-f');
       if (f === 'weekday' || f === 'startPeriod' || f === 'endPeriod') c[f] = Number(input.value);
       else if (f === 'weeks') c.weeks = KebiaoParser.parseWeeks(input.value);
       else c[f] = input.value.trim();
     });
-  });
+  }
   return courses.filter(function (c) { return c.name; });
 }
 
 function renderSummary() {
-  var el = document.getElementById('summary');
   var list = courses.filter(function (c) { return c.name; });
-  if (!list.length) { el.textContent = '还没有课程'; return; }
-  var events = list.reduce(function (n, c) { return n + (c.weeks || []).length; }, 0);
   var start = document.getElementById('semesterStart').value;
-  var text = list.length + ' 条课程 · ' + events + ' 个上课事件';
+  var status = document.getElementById('statusLine');
+  var summary = document.getElementById('summary');
+  if (!list.length) {
+    status.textContent = '还没有读到课程';
+    status.className = 'status-line';
+    summary.textContent = '还没有课程';
+    return;
+  }
+  var events = list.reduce(function (n, c) { return n + (c.weeks || []).length; }, 0);
   if (start) {
     var monday = KebiaoICS.mondayOf(start);
     var maxWeek = Math.max.apply(null, list.map(function (c) {
@@ -144,11 +175,14 @@ function renderSummary() {
     }));
     var end = new Date(monday);
     end.setDate(end.getDate() + maxWeek * 7 - 1);
-    text += ' · ' + fmtCN(monday) + ' 至 ' + fmtCN(end);
+    status.textContent = list.length + ' 门课 · ' + fmtCN(monday) + '开学 · 点课程可修改';
+    status.className = 'status-line';
+    summary.textContent = events + ' 个上课事件 · ' + fmtCN(monday) + ' 至 ' + fmtCN(end);
   } else {
-    text += ' · 还没填开学日期';
+    status.textContent = list.length + ' 门课 · 还没填开学日期，点右上角 ··· 设置';
+    status.className = 'status-line warn';
+    summary.textContent = events + ' 个上课事件 · 还没填开学日期';
   }
-  el.textContent = text;
 }
 
 function fmtCN(d) {
@@ -201,8 +235,8 @@ async function init() {
 document.getElementById('addCourse').addEventListener('click', function () {
   collect();
   courses.push({ name: '', teacher: '', location: '', weekday: 1, startPeriod: 1, endPeriod: 2, weeks: [] });
-  expandedIndex = courses.length - 1;
   render();
+  openSheet(courses.length - 1);
 });
 
 document.getElementById('importJson').addEventListener('click', function () {
@@ -242,12 +276,24 @@ document.getElementById('generate').addEventListener('click', function () {
       html += '<div class="warnings">' + esc(out.warnings.join('\n')) + '</div>';
     }
     result.innerHTML = html;
+    var genBtn = document.getElementById('generate');
+    genBtn.textContent = '✓ 已生成';
+    genBtn.classList.add('done');
+    setTimeout(function () {
+      genBtn.textContent = '生成 .ics 日历文件';
+      genBtn.classList.remove('done');
+    }, 2600);
   } catch (e) {
     result.innerHTML = '<div class="warnings">' + esc(e.message) + '</div>';
   }
 });
 
 document.getElementById('semesterStart').addEventListener('change', renderSummary);
+document.getElementById('settingsBtn').addEventListener('click', function () {
+  var el = document.getElementById('settings');
+  el.hidden = !el.hidden;
+});
+document.getElementById('sheetBackdrop').addEventListener('click', closeSheet);
 document.getElementById('periodTimes').addEventListener('change', function () { collect(); render(); });
 
 init();

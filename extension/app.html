@@ -3,22 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>课表搬进日历</title>
+<title>课表</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main class="page">
-  <h1>课表搬进日历</h1>
-  <p class="lead">检查一遍解析结果，填好开学日期，生成日历文件发到手机打开即可导入。
-  <b>导入完，就可以关掉这个页面了。</b></p>
+  <header class="topbar">
+    <div>
+      <h1>课表</h1>
+      <p class="status-line" id="statusLine">正在读取…</p>
+    </div>
+    <button id="settingsBtn" class="icon-btn" aria-label="设置">···</button>
+  </header>
 
-  <section class="card">
-    <h2>1. 学期与提醒</h2>
+  <section id="settings" class="settings" hidden>
     <div class="grid">
       <div>
         <label for="semesterStart">开学第一周的周一</label>
         <input id="semesterStart" type="date">
-        <div class="hint" id="semesterHint">课表只有周次没有日期，靠这个周一往后推。填错全学期都会错位。</div>
+        <div class="hint">课表只有周次没有日期，靠这个周一往后推。填错全学期都会错位。</div>
       </div>
       <div>
         <label for="calendarName">日历名称</label>
@@ -39,14 +42,6 @@
       <label for="periodTimes">每行：节次 开始 结束。读课表时会自动按课表页节次列填好，一般不用改。</label>
       <textarea id="periodTimes" rows="6" spellcheck="false"></textarea>
     </details>
-  </section>
-
-  <section class="card">
-    <h2>2. 检查课程 <span id="courseCount" class="count"></span></h2>
-    <div id="courseBody"></div>
-    <div class="row-actions">
-      <button id="addCourse" class="btn-ghost btn-small">＋ 添加一门课</button>
-    </div>
     <details class="fold">
       <summary>高级：粘贴新正方教务 kbList JSON</summary>
       <textarea id="kbJson" rows="4" placeholder='{"kbList":[{"kcmc":"高等数学","xm":"张三","cdmc":"文清507","xqj":"1","jcs":"1-2","zcd":"1-16周"}]}'></textarea>
@@ -54,12 +49,15 @@
         <button id="importJson" class="btn-ghost btn-small">解析 JSON</button>
       </div>
     </details>
+    <div class="row-actions">
+      <button id="addCourse" class="btn-ghost btn-small">＋ 添加一门课</button>
+    </div>
   </section>
 
-  <p class="privacy">生成 <b>.ics</b> 文件后，把它发到手机（微信文件传输、AirDrop、邮件都行），
-  在 iPhone 上点开就能加入苹果日历。</p>
-  <p class="privacy">隐私：解析和生成全部在你的浏览器本地完成，不注册账号、不读取密码、
-  不上传课表。开源 AGPL-3.0，代码可审查。</p>
+  <section id="gridWrap" class="grid-wrap"></section>
+
+  <p class="privacy">点任意课程可修改。生成 <b>.ics</b> 后发到手机点开，即可加入苹果日历。
+  解析和生成全部在本地完成，不注册账号、不读取密码、不上传课表。开源 AGPL-3.0。</p>
 </main>
 
 <div class="sticky-bar">
@@ -69,6 +67,12 @@
   </div>
   <div id="result" class="sticky-result"></div>
 </div>
+
+<div id="sheetBackdrop" class="sheet-backdrop" hidden></div>
+<section id="sheet" class="sheet" hidden aria-label="编辑课程">
+  <div class="sheet-grabber"></div>
+  <div id="sheetBody"></div>
+</section>
 
 <script src="lib/parser.js"></script>
 <script src="lib/ics.js"></script>
