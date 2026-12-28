@@ -74,4 +74,29 @@ const out2 = ics.generateICS([math], {
 const uid = s => s.match(/UID:(.+)/)[1];
 assert.strictEqual(uid(out.ics), uid(out2.ics));
 
-console.log('全部测试通过：周次/网格/列表/kbList 解析 + ICS 生成');
+// 正方 V9 网格（合成数据，结构按真实课表页）：星期日在首列、节次格三行、
+// 单元格字段顺序固定带元数据、同格第二块无课程名、单双周分段
+const zf = [{
+  rows: [
+    ['时间段', '节次', '星期日', '星期一', '星期二'],
+    ['上午', '1\n08:30\n09:15', '',
+      '示例课程甲*\n(1-2节)1-8周\n大学城 示例楼101\n张三\n(2026-2027-2)-000000001-01\n示例班1\n考试\n\n理论:16,实践:16\n2\n16\n1.5\n---\n示例课程甲@\n(1-2节)9-16周\n大学城 示例楼101\n张三\n(2026-2027-2)-000000001-01A\n示例班1\n未安排',
+      '示例课程乙*\n(1-2节)1-5周(单),8周\n大学城 示例楼202\n李四\n(2026-2027-2)-000000002-01\n示例班2\n考查'],
+    ['上午', '2\n09:20\n10:05', '',
+      '示例课程甲*\n(1-2节)1-8周\n大学城 示例楼101\n张三\n---\n示例课程甲@\n(1-2节)9-16周\n大学城 示例楼101\n张三', ''],
+    ['上午', '3\n10:25\n11:10', '', '',
+      '示例课程丙&\n(3-4节)7-10周,12-14周\n大学城 示例楼303\n王五\n---\n(3-4节)第11周\n大学城 示例楼101\n王五']
+  ]
+}];
+const zfCourses = parser.parseTables(zf);
+assert.strictEqual(zfCourses.length, 5, '正方网格应解析出 5 条: ' + JSON.stringify(zfCourses));
+const jia1 = zfCourses.find(c => c.name === '示例课程甲' && c.weeks[0] === 1);
+assert.deepStrictEqual([jia1.weekday, jia1.startPeriod, jia1.endPeriod, jia1.location, jia1.teacher, jia1.weeks.length],
+  [1, 1, 2, '大学城 示例楼101', '张三', 8]);
+const yi = zfCourses.find(c => c.name === '示例课程乙');
+assert.deepStrictEqual(yi.weeks, [1, 3, 5, 8], '单周分段 + 第8周');
+const bing2 = zfCourses.filter(c => c.name === '示例课程丙');
+assert.strictEqual(bing2.length, 2, '无课程名第二块应继承课程名');
+assert.deepStrictEqual(bing2[1].weeks, [11]);
+
+console.log('全部测试通过：周次/网格/列表/kbList/正方V9 解析 + ICS 生成');

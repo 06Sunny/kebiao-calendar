@@ -3,6 +3,24 @@
 // 在教务课表页里执行的提取函数：只读表格，展开合并单元格。
 // 不读取输入框、不读取密码、不发送任何网络请求。
 function extractTables() {
+  // 正方课表单元格是内联流式排版，innerText 会把字段粘成一串。
+  // 每个字段元素带 title 语义属性（节/周、上课地点、教师…），
+  // 在克隆节点里给每个字段和课程块分隔线前插入换行，再取文本。
+  function cellText(cell) {
+    if (!cell.querySelector('[title], hr')) {
+      return (cell.innerText || cell.textContent || '').trim();
+    }
+    var clone = cell.cloneNode(true);
+    clone.querySelectorAll('hr').forEach(function (hr) {
+      hr.replaceWith(document.createTextNode('\n---\n'));
+    });
+    clone.querySelectorAll('[title]').forEach(function (el) {
+      el.parentNode.insertBefore(document.createTextNode('\n'), el);
+    });
+    return (clone.innerText || clone.textContent || '')
+      .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
   function tablesIn(doc) {
     var result = [];
     doc.querySelectorAll('table').forEach(function (table) {
@@ -21,7 +39,7 @@ function extractTables() {
         }
         tr.querySelectorAll('th, td').forEach(function (cell) {
           fillCarry();
-          var text = (cell.innerText || cell.textContent || '').trim();
+          var text = cellText(cell);
           var colspan = cell.colSpan || 1;
           var rowspan = cell.rowSpan || 1;
           for (var i = 0; i < colspan; i++) {

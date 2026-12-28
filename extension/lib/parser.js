@@ -86,21 +86,55 @@
     if (m) return { start: +m[1], end: +m[1] };
     m = t.match(/^(\d{1,2})$/);
     if (m) return { start: +m[1], end: +m[1] };
+    // 正方节次格三行：节号 / 开始时间 / 结束时间，如 "1\n08:30\n09:15"
+    m = String(text || '').trim().match(/^(\d{1,2})\s*\n\s*\d{1,2}:\d{2}/);
+    if (m) return { start: +m[1], end: +m[1] };
     return null;
   }
 
   function splitBlocks(cellText) {
     var text = String(cellText || '').replace(/\r/g, '');
-    var blocks = text.split(/\n\s*[-—_]{3,}\s*\n|\n{2,}/)
+    var parts = text.split(/\n\s*[-—_]{3,}\s*\n|\n{2,}/)
       .map(function (b) { return b.trim(); })
       .filter(Boolean);
+    // 空字段（如正方「选课备注」为空）造成的空行会把元数据拆成独立块；
+    // 没有周次的碎片并回上一块，避免生成假课程。
+    var blocks = [];
+    parts.forEach(function (part) {
+      if (blocks.length && !/\d\s*周/.test(part)) {
+        blocks[blocks.length - 1] += '\n' + part;
+      } else {
+        blocks.push(part);
+      }
+    });
     return blocks.length ? blocks : (text.trim() ? [text.trim()] : []);
   }
 
   var LOCATION_HINT = /(教室|实验室|机房|体育场|体育馆|操场|游泳馆|楼|厅|馆|场|室|@)/;
   var LOCATION_CODE = /^[^\s]*\d{2,}[^\s]*$/; // 文清507 / A302 / 教学楼3-201
 
-  function parseBlock(block, weekday, period) {
+  function parseBlock(block, weekday, period, inheritedName) {
+    // 正方 V9 网格单元格：课程名（带 */@/# /& 后缀）→ (1-2节)1-8周 →
+    // 上课地点 → 教师 → 教学班名称/组成/考核方式等元数据（忽略）。
+    // 同格第二块可能没有课程名行，继承上一块的课程名。
+    var zfLines = block.split('\n').map(clean).filter(Boolean);
+    for (var zi = 0; zi < zfLines.length; zi++) {
+      var zm = zfLines[zi].match(/^[（(](\d{1,2})(?:\s*[-~～至]\s*(\d{1,2}))?节[）)]/);
+      if (!zm) continue;
+      var zName = zi > 0 ? zfLines[zi - 1] : (inheritedName || '');
+      zName = clean(zName).replace(/[*@#&]+$/, '');
+      if (!zName) return null;
+      return {
+        name: zName,
+        teacher: zfLines[zi + 2] || '',
+        location: zfLines[zi + 1] || '',
+        weekday: weekday,
+        startPeriod: +zm[1],
+        endPeriod: zm[2] ? +zm[2] : +zm[1],
+        weeks: parseWeeks(zfLines[zi])
+      };
+    }
+
     var weeks = parseWeeks(block);
     var teacher = '';
     var location = '';
@@ -142,7 +176,7 @@
       if (!teacher) teacher = line;
     });
 
-    name = clean(name).replace(/^\[[^\]]*\]\s*/, '');
+    name = clean(name).replace(/^\[[^\]]*\]\s*/, '').replace(/[*@#&]+$/, '');
     if (!name || !period) return null;
     return {
       name: name,
@@ -183,7 +217,7 @@
   function parseGridTable(rows) {
     var headerIdx = -1;
     var colWeekday = {};
-    for (var r = 0; r < Math.min(rows.length, 6); r++) {
+    for (var r = 0; r < Math.min(rows.length, 10); r++) {
       var map = {};
       var count = 0;
       rows[r].forEach(function (cell, c) {
@@ -207,9 +241,10 @@
       Object.keys(colWeekday).forEach(function (col) {
         var cell = row[col];
         if (!clean(cell)) return;
+        var prevName = '';
         splitBlocks(cell).forEach(function (block) {
-          var course = parseBlock(block, colWeekday[col], period);
-          if (course) courses.push(course);
+          var course = parseBlock(block, colWeekday[col], period, prevName);
+          if (course) { courses.push(course); prevName = course.name; }
         });
       });
     }
