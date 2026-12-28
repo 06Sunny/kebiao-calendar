@@ -122,7 +122,10 @@
       var zm = zfLines[zi].match(/^[（(](\d{1,2})(?:\s*[-~～至]\s*(\d{1,2}))?节[）)]/);
       if (!zm) continue;
       var zName = zi > 0 ? zfLines[zi - 1] : (inheritedName || '');
-      zName = clean(zName).replace(/[*@#&]+$/, '');
+      // 上一块的学分可能粘在课程名前（实测：「1.5C语言程序设计」），剥掉
+      zName = clean(zName).replace(/[*@#&]+$/, '')
+        .replace(/^\d+\.\d+(?=[\u4e00-\u9fa5A-Za-z])/, '')
+        .replace(/^\d(?=[\u4e00-\u9fa5]{4,})/, '');
       if (!zName) return null;
       return {
         name: zName,

@@ -99,4 +99,11 @@ const bing2 = zfCourses.filter(c => c.name === '示例课程丙');
 assert.strictEqual(bing2.length, 2, '无课程名第二块应继承课程名');
 assert.deepStrictEqual(bing2[1].weeks, [11]);
 
+// 实测 bug：上一块学分粘在下一块课程名前
+const glued = parser.parseTables([{ rows: [
+  ['节次', '星期一', '星期二', '星期三'],
+  ['1\n08:30\n09:15', '示例课程甲*\n(1-2节)1-8周\n大学城 示例楼101\n张三\n---\n1.5示例课程甲@\n(1-2节)9-16周\n大学城 示例楼101\n张三', '', '']
+]}]);
+assert.deepStrictEqual(glued.map(c => c.name), ['示例课程甲', '示例课程甲'], '学分不能粘进课程名');
+
 console.log('全部测试通过：周次/网格/列表/kbList/正方V9 解析 + ICS 生成');

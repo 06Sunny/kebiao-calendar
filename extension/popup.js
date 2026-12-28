@@ -17,6 +17,14 @@ function extractTables() {
     clone.querySelectorAll('[title]').forEach(function (el) {
       el.parentNode.insertBefore(document.createTextNode('\n'), el);
     });
+    // 课程名元素没有 title，且紧跟上一块的学分内联排版（会粘成「1.5C语言…」），
+    // 给以 */@/# /& 结尾的叶子元素前也插入换行
+    clone.querySelectorAll('*').forEach(function (el) {
+      if (el.children.length === 0 && /[*@#&]$/.test((el.textContent || '').trim()) &&
+          (el.textContent || '').trim().length <= 40) {
+        el.parentNode.insertBefore(document.createTextNode('\n'), el);
+      }
+    });
     return (clone.innerText || clone.textContent || '')
       .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
