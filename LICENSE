@@ -1,0 +1,14 @@
+课表搬进日历
+Copyright (C) 2026 kebiao-calendar contributors
+
+本程序是自由软件：你可以根据自由软件基金会发布的 GNU Affero 通用公共
+许可证（AGPL）第 3 版或（由你选择的）任何更新版本的规定，重新分发和/或
+修改它。
+
+发布本程序是希望它有用，但不提供任何担保；甚至不提供适销性或特定用途
+适用性的默示担保。详情见 GNU Affero 通用公共许可证。
+
+许可证全文：https://www.gnu.org/licenses/agpl-3.0.txt
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+（发布到公开仓库前，请将 AGPL-3.0 全文附在此文件之后。）

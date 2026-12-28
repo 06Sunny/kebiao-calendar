@@ -1,0 +1,79 @@
+# 课表搬进日历（暂名）
+
+免费把教务课表导入手机原生日历的开源工具。**导入完，就可以关掉这个页面了。**
+
+## 为什么做这个
+
+现有课程表软件把课表锁在自己 App 里，导入苹果日历要么不给、要么收费，
+还塞广告。这个工具反着来：
+
+- **不注册账号、不碰密码**：学生自己登录教务系统、打开个人课表页，
+  插件只读取课表表格，在本地解析
+- **无广告、无会员墙**：导入日历核心功能永远免费
+- **数据用开放格式带走**：生成标准 `.ics`，导入苹果 / Google / 安卓日历
+- **用完即走**：一学期打开一次就够，不追求留存
+
+## 当前状态（原型 v0.1）
+
+- [x] 电脑浏览器插件（Chrome / Edge，Manifest V3）：读取当前页课表表格
+- [x] 本地解析：网格型课表（列=星期、行=节次）、列表型课表、
+      新正方教务 `kbList` JSON（高级入口粘贴）
+- [x] 单双周、分段周次（`1-8,10-16周`）、一格多课、相邻节次合并
+- [x] 预览可编辑：课程、星期、节次、周次、地点、教师
+- [x] 生成 `.ics`：含地点、教师、课前提醒、稳定 UID
+- [ ] 在真实教务系统课表页上验证（下一步）
+- [ ] 订阅链接 + 二维码扫码导入（调课自动更新）
+- [ ] 各校适配配置（作息时间、开学日期、教务类型）由同学提交
+
+## 安装（开发者模式）
+
+1. 打开 Chrome / Edge 的扩展管理页（`chrome://extensions` 或 `edge://extensions`）
+2. 打开「开发者模式」
+3. 「加载已解压的扩展程序」，选择本仓库的 `extension/` 文件夹
+4. 自己登录教务系统，打开个人课表页，点插件图标 →「读取当前页课表」
+5. 检查解析结果，填开学第一周周一和本校作息，生成 `.ics`
+6. 把 `.ics` 发到手机点开，加入日历
+
+没有课表页时可点插件里的「先看示例演示」。
+
+## 隐私
+
+解析与生成全部在浏览器本地完成。不读取输入框和密码，不发送网络请求，
+不上传课表。插件权限只有 `activeTab`（你点击时读当前页）、
+`scripting`、`storage`（页面间传递解析结果）。
+
+## 先行项目与借鉴（先查 GitHub，再动手）
+
+开发前调研了同类开源项目，本项目未复制其代码，借鉴的是公开说明中的经验：
+
+- [Dawn-Course 破晓课程表](https://github.com/HF-CYGG/Dawn-Course)（GPL-3.0）：
+  正方/强智/青果等教务 JS 解析脚本、本地优先原则。选 AGPL-3.0 后，
+  后续可合法借用其 GPL 解析脚本并保留署名。
+- [ShangKeSchedule 上课](https://github.com/qiqqqqq517/shangkeschedule)（Apache-2.0）：
+  1700+ 高校索引、ICS 导出；其学校专属适配脚本为私有仓库，
+  本项目打算把学校适配也完全开源、由各校同学提交。
+- [xjtu-timetable-calendar](https://pypi.org/project/xjtu-timetable-calendar/)：
+  学生自己完成统一认证、课表事实与校历/作息分离、稳定 UID 增量更新、
+  订阅链接用不可猜 token 文件名托管到自己的 GitHub Pages。
+- [Peoplesoft-Calendar-to-ICS](https://github.com/THEzsc/Peoplesoft-Calendar-to-ICS)：
+  离线网页 + 油猴脚本双通道、导入前预览核对、节假日停课扣除。
+- [zfn_api](https://github.com/openschoolcn/zfn_api)（MPL-2.0）：
+  新正方教务 `kbList` 接口字段形态（kcmc/xm/cdmc/xqj/jcs/zcd）。
+
+## 结构
+
+```
+extension/
+  manifest.json      插件清单（MV3）
+  popup.html/js      点击插件：读取当前页表格
+  app.html/js        预览编辑 + 生成 .ics
+  lib/parser.js      课表解析核心（网格/列表/kbList，纯函数可测）
+  lib/ics.js         ICS 生成（纯函数可测）
+tests/
+  parser.test.js     node tests/parser.test.js
+```
+
+## 许可证
+
+AGPL-3.0。谁修改代码并对外提供服务，必须同样开源——
+从法律上堵死「拿这个工具去锁用户、插广告」。

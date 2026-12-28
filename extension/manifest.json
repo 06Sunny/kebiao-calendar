@@ -1,0 +1,1 @@
+{"action":{"default_popup":"popup.html","default_title":"课表搬进日历"},"description":"学生自己登录教务、打开课表页后，一键把课表免费导入手机原生日历。不注册、不碰密码、本地解析、用完即走。","manifest_version":3,"name":"课表搬进日历","permissions":["activeTab","scripting","storage"],"version":"0.1.0"}

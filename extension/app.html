@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>课表搬进日历</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="page">
+  <h1>课表搬进日历</h1>
+  <p class="lead">检查一遍解析结果，填好开学日期，生成日历文件发到手机打开即可导入。
+  <b>导入完，就可以关掉这个页面了。</b></p>
+
+  <section class="card">
+    <h2>1. 学期与提醒</h2>
+    <div class="grid">
+      <div>
+        <label for="semesterStart">开学第一周的周一</label>
+        <input id="semesterStart" type="date">
+      </div>
+      <div>
+        <label for="calendarName">日历名称</label>
+        <input id="calendarName" type="text" value="我的课表">
+      </div>
+      <div>
+        <label for="reminder">课前提醒</label>
+        <select id="reminder">
+          <option value="-1">不提醒</option>
+          <option value="10">提前 10 分钟</option>
+          <option value="30" selected>提前 30 分钟</option>
+          <option value="60">提前 1 小时</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-top:14px">
+      <label for="periodTimes">节次作息（示例，请按你的学校修改；每行：节次 开始 结束）</label>
+      <textarea id="periodTimes" rows="6" spellcheck="false"></textarea>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. 检查课程 <span id="courseCount" style="color:var(--muted);font-weight:400;font-size:14px"></span></h2>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr>
+        <th style="min-width:150px">课程</th><th>星期</th><th>节次</th>
+        <th style="min-width:130px">周次</th><th style="min-width:110px">地点</th>
+        <th style="min-width:90px">教师</th><th></th>
+      </tr></thead>
+      <tbody id="courseBody"></tbody>
+    </table>
+    </div>
+    <div class="row-actions">
+      <button id="addCourse" class="btn-ghost btn-small">＋ 添加一门课</button>
+    </div>
+    <details style="margin-top:16px">
+      <summary style="cursor:pointer;color:var(--muted);font-size:14px">高级：粘贴新正方教务 kbList JSON</summary>
+      <textarea id="kbJson" rows="4" placeholder='{"kbList":[{"kcmc":"高等数学","xm":"张三","cdmc":"文清507","xqj":"1","jcs":"1-2","zcd":"1-16周"}]}' style="margin-top:10px"></textarea>
+      <div class="row-actions">
+        <button id="importJson" class="btn-ghost btn-small">解析 JSON</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>3. 生成日历文件</h2>
+    <p class="privacy">生成 <b>.ics</b> 文件后，把它发到手机（微信文件传输、AirDrop、邮件都行），
+    在 iPhone 上点开就能加入苹果日历。订阅链接（调课自动更新）是下一步，原理是把同一份
+    .ics 放在一个不可猜的链接后面，届时再定托管方式。</p>
+    <div class="row-actions">
+      <button id="generate" class="btn-primary">生成 .ics 日历文件</button>
+    </div>
+    <div id="result"></div>
+  </section>
+
+  <p class="privacy">隐私：解析和生成全部在你的浏览器本地完成，不注册账号、不读取密码、
+  不上传课表。开源 AGPL-3.0，代码可审查。</p>
+</main>
+<script src="lib/parser.js"></script>
+<script src="lib/ics.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

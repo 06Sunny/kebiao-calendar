@@ -1,0 +1,77 @@
+'use strict';
+const assert = require('node:assert');
+const parser = require('../extension/lib/parser.js');
+const ics = require('../extension/lib/ics.js');
+
+// 周次解析
+assert.deepStrictEqual(parser.parseWeeks('1-16周'), Array.from({ length: 16 }, (_, i) => i + 1));
+assert.deepStrictEqual(parser.parseWeeks('1-15周(单)'), [1, 3, 5, 7, 9, 11, 13, 15]);
+assert.deepStrictEqual(parser.parseWeeks('2-14周(双)'), [2, 4, 6, 8, 10, 12, 14]);
+assert.deepStrictEqual(parser.parseWeeks('1-8,10-16周'), [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16]);
+assert.deepStrictEqual(parser.parseWeeks('1,3,5周'), [1, 3, 5]);
+assert.deepStrictEqual(parser.parseWeeks('(2026-2027-1)-B32211'), [], '课程代码不能误认成周次');
+
+// 网格课表：一格多课 + 单双周
+const grid = [{
+  rows: [
+    ['节次', '星期一', '星期二', '星期三'],
+    ['第1-2节', '高等数学Ⅰ2\n张三\n文清507\n1-16周', '', '大学物理Ⅱ\n李四\n文新711\n1-16周'],
+    ['第3节', '实验课\n王五\n实验楼402\n1-8周', '', ''],
+    ['第4节', '实验课\n王五\n实验楼402\n1-8周', '', ''],
+    ['第5-6节', '', '大学体育2\n周九\n东区田径场\n1-15周(单)\n\n人工智能基础\n吴十\n文新201\n2-14周(双)', '']
+  ]
+}];
+const courses = parser.parseTables(grid);
+assert.strictEqual(courses.length, 5, '应解析出 5 条（实验课两节合并为一条）: ' + JSON.stringify(courses));
+const math = courses.find(c => c.name === '高等数学Ⅰ2');
+assert.deepStrictEqual([math.weekday, math.startPeriod, math.endPeriod, math.location, math.teacher],
+  [1, 1, 2, '文清507', '张三']);
+const lab = courses.find(c => c.name === '实验课');
+assert.deepStrictEqual([lab.startPeriod, lab.endPeriod], [3, 4], '相邻节次应合并');
+const pe = courses.find(c => c.name === '大学体育2');
+assert.deepStrictEqual(pe.weeks, [1, 3, 5, 7, 9, 11, 13, 15]);
+const ai = courses.find(c => c.name === '人工智能基础');
+assert.deepStrictEqual(ai.weeks, [2, 4, 6, 8, 10, 12, 14]);
+
+// 列表型课表
+const list = [{
+  rows: [
+    ['课程名称', '星期', '节次', '周次', '地点', '教师'],
+    ['电路Ⅱ', '星期二', '第3-4节', '1-16周', '文新113', '钱七']
+  ]
+}];
+const listCourses = parser.parseTables(list);
+assert.strictEqual(listCourses.length, 1);
+assert.strictEqual(listCourses[0].weekday, 2);
+
+// 新正方 kbList JSON
+const kb = parser.parseZhengfangKbList({
+  kbList: [{ kcmc: '线性代数', xm: '孙八', cdmc: '文清507', xqj: '4', jcs: '3-4', zcd: '1-8,10-16周' }]
+});
+assert.strictEqual(kb.length, 1);
+assert.deepStrictEqual([kb[0].weekday, kb[0].startPeriod, kb[0].weeks.length], [4, 3, 15]);
+
+// ICS 生成：2027-03-01 是周一，第 1 周周一 1-2 节
+const out = ics.generateICS([math], {
+  semesterStart: '2027-03-01',
+  periodTimes: { 1: ['08:00', '08:45'], 2: ['08:55', '09:40'] },
+  reminderMinutes: 30,
+  calendarName: '我的课表'
+});
+assert.strictEqual(out.eventCount, 16);
+assert.ok(out.ics.includes('DTSTART;TZID=Asia/Shanghai:20270301T080000'));
+assert.ok(out.ics.includes('DTEND;TZID=Asia/Shanghai:20270301T094000'));
+assert.ok(out.ics.includes('SUMMARY:高等数学Ⅰ2'));
+assert.ok(out.ics.includes('LOCATION:文清507'));
+assert.ok(out.ics.includes('TRIGGER:-PT30M'));
+assert.ok(out.ics.includes('\r\n'), 'ICS 应使用 CRLF');
+// 稳定 UID：同一输入两次生成 UID 一致（订阅增量更新的前提）
+const out2 = ics.generateICS([math], {
+  semesterStart: '2027-03-01',
+  periodTimes: { 1: ['08:00', '08:45'], 2: ['08:55', '09:40'] },
+  reminderMinutes: 30
+});
+const uid = s => s.match(/UID:(.+)/)[1];
+assert.strictEqual(uid(out.ics), uid(out2.ics));
+
+console.log('全部测试通过：周次/网格/列表/kbList 解析 + ICS 生成');
