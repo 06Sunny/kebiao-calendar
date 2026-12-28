@@ -328,8 +328,25 @@
     return mergeContiguous(all);
   }
 
+  // 从课表页节次列读作息：正方节次格为「节号\n开始\n结束」三行。
+  // 返回 {1:['08:30','09:15'], ...}，读不到返回空对象。
+  function extractPeriodTimes(tables) {
+    var map = {};
+    (tables || []).forEach(function (table) {
+      ((table && table.rows) || []).forEach(function (row) {
+        (row || []).forEach(function (cell) {
+          var m = String(cell || '').trim()
+            .match(/^(\d{1,2})\s*\n\s*(\d{1,2}:\d{2})\s*\n\s*(\d{1,2}:\d{2})$/);
+          if (m && !map[+m[1]]) map[+m[1]] = [m[2], m[3]];
+        });
+      });
+    });
+    return map;
+  }
+
   var api = {
     parseTables: parseTables,
+    extractPeriodTimes: extractPeriodTimes,
     parseZhengfangKbList: parseZhengfangKbList,
     parseWeeks: parseWeeks,
     weeksToText: weeksToText,

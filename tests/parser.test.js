@@ -106,4 +106,9 @@ const glued = parser.parseTables([{ rows: [
 ]}]);
 assert.deepStrictEqual(glued.map(c => c.name), ['示例课程甲', '示例课程甲'], '学分不能粘进课程名');
 
+// 作息自动读取：正方节次格三行
+assert.deepStrictEqual(
+  parser.extractPeriodTimes([{ rows: [['上午', '1\n08:30\n09:15'], ['上午', '5\n13:50\n14:35']] }]),
+  { 1: ['08:30', '09:15'], 5: ['13:50', '14:35'] });
+
 console.log('全部测试通过：周次/网格/列表/kbList/正方V9 解析 + ICS 生成');

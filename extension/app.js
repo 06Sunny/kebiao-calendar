@@ -103,7 +103,14 @@ async function init() {
     courses = KebiaoParser.parseTables(SAMPLE_TABLES);
   } else if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
     var data = await chrome.storage.session.get(['rawTables']);
-    if (data.rawTables) courses = KebiaoParser.parseTables(data.rawTables);
+    if (data.rawTables) {
+      courses = KebiaoParser.parseTables(data.rawTables);
+      // 作息直接用课表页节次列读到的（广州大学实测即此格式），读不到才用默认
+      var times = KebiaoParser.extractPeriodTimes(data.rawTables);
+      var lines = Object.keys(times).sort(function (a, b) { return a - b; })
+        .map(function (p) { return p + ' ' + times[p][0] + ' ' + times[p][1]; });
+      if (lines.length >= 4) document.getElementById('periodTimes').value = lines.join('\n');
+    }
     if (!courses.length) courses = KebiaoParser.parseTables(SAMPLE_TABLES);
   } else {
     courses = KebiaoParser.parseTables(SAMPLE_TABLES);
