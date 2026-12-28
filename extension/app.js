@@ -271,7 +271,7 @@ document.getElementById('generate').addEventListener('click', function () {
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
     var html = '<div class="ok">已生成课表.ics，共 ' + out.eventCount +
-      ' 个上课事件。把文件发到手机点开，加入日历即可。</div>';
+      ' 个上课事件。把文件发到手机点开即可加入原生日历（iPhone、安卓都支持）；Google 日历 / Outlook 在网页版设置里导入。</div>';
     if (out.warnings.length) {
       html += '<div class="warnings">' + esc(out.warnings.join('\n')) + '</div>';
     }
