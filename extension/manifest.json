@@ -1,1 +1,25 @@
-{"action":{"default_popup":"popup.html","default_title":"课表搬进日历"},"description":"学生自己登录教务、打开课表页后，一键把课表免费导入手机原生日历。不注册、不碰密码、本地解析、用完即走。","manifest_version":3,"name":"课表搬进日历","permissions":["activeTab","scripting","storage"],"version":"0.1.0"}
+{
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "自由课表",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "description": "完全免费的课表导入工具。学生自己登录教务、打开课表页后，一键把课表导入手机原生日历。不注册、不碰密码、本地解析、用完即走。",
+  "manifest_version": 3,
+  "name": "自由课表",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "version": "0.1.0",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
