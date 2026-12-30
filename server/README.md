@@ -21,9 +21,9 @@ server/
 | 方法与路径 | 说明 | 鉴权 |
 |---|---|---|
 | `POST /api/calendars` | 创建。请求体 `{ics, expiresAt?}`，返回 `201 {token, subscribeUrl, webcalUrl, manageKey, expiresAt}` | 无（靠限流与内容校验防滥用） |
-| `GET /cal/<token>.ics` | 拉取日历。`text/calendar; charset=utf-8`，`Cache-Control: public, max-age=300`，带 ETag 支持 `If-None-Match` → 304 | 链接本身即凭证 |
+| `GET /cal/<token>.ics` | 拉取日历。`text/calendar; charset=utf-8`，`Cache-Control: private, no-store`，带 ETag 支持 `If-None-Match` → 304 | 链接本身即凭证 |
 | `PUT /api/calendars/<token>` | 更新内容 `{ics, expiresAt?}`，链接不变（调课后用） | `X-Manage-Key` 头 |
-| `POST /api/calendars/<token>/rotate` | 换新 token，旧链接立即失效；manageKey 与过期时间不变 | `X-Manage-Key` 头 |
+| `POST /api/calendars/<token>/rotate` | 换新 token，请求撤销旧链接，跨节点可能延迟；manageKey 与过期时间不变 | `X-Manage-Key` 头 |
 | `DELETE /api/calendars/<token>` | 删除，返回 204 | `X-Manage-Key` 头 |
 | `GET /healthz` | 健康检查，返回 `{ok: true}` | 无 |
 
@@ -64,13 +64,13 @@ curl -X DELETE https://cal.example.com/api/calendars/<token> \
 ## 隐私：存什么、存多久、怎么删
 
 - **存什么**：KV 里每个日历只存三样——`.ics` 内容、过期时间、管理密钥的
-  SHA-256 哈希。不存账号、姓名、学号，不存明文管理密钥，代码里不打任何日志。
+  SHA-256 哈希。不另建身份字段，ICS 自身可能含个人信息，不存明文管理密钥，代码里不打任何日志。
   但请注意 `.ics` 本身包含课程名、地点、教师，也就是说上传等于把课表内容
   托管到部署者的 Cloudflare 账号下；扩展端必须在用户主动点击时才上传，
   并把这一点说清楚。默认本地下载路径不经过这里。
 - **链接即凭证**：token 是 24 字节（192 bit）加密随机数，不可枚举、不可猜；
   但任何拿到链接的人都能读这份课表，要像密码一样对待。怀疑泄露时：
-  `rotate` 换新链接（旧的立即 404，手机需重新扫码），或直接删除。
+  `rotate` 换新链接（旧链接的撤销可能延迟，手机需重新扫码），或直接删除。
 - **存多久**：到 `expiresAt` 为止（默认 180 天，最长 366 天）。
   KV 的 TTL 会自动清除；即使 TTL 还没生效，过期后拉取也会 404 并顺手删除记录。
 - **怎么删**：扩展里带 manageKey 调 `DELETE` 即删（KV 全球传播通常在 60 秒内，
@@ -134,7 +134,7 @@ API 层不用动。
 ## 扩展端整合要点（给协调者）
 
 - 上传必须用户主动触发；界面上说清「课表会上传到服务器托管，链接即凭证，
-  学期末自动删除，可随时删除/换链接」。默认下载路径保持不变。
+  按实际到期日清除，可随时删除/换链接」。默认下载路径保持不变。
 - 创建成功后把 `{token, manageKey, subscribeUrl, webcalUrl, expiresAt}`
   存 `chrome.storage.local`；再次打开时若已有记录，优先展示已有二维码，
   调课后用 `PUT` 更新同一链接，不要每次都新建（省 KV 写额度，也不用重扫码）。
@@ -156,7 +156,7 @@ API 层不用动。
 - **无账号**：丢了 manageKey 无法自助删除/更新，只能等过期。
   这是为「不注册、不留个人信息」付的代价，界面上要提醒用户链接别外传。
 - **iOS 订阅刷新节奏由系统决定**（通常几小时一次，可在日历设置里改），
-  服务端缓存只设了 5 分钟，不会成为瓶颈，但也别指望调课秒同步。
+  响应禁止公共缓存。KV 最终一致性和手机刷新间隔会延迟同步。
 - 本服务只托管「用户主动上传的这一份 .ics」，不回源教务系统，
   调课后仍需用户重新打开扩展点一次更新（`PUT`）。
 
@@ -164,3 +164,11 @@ API 层不用动。
 
 本目录代码与仓库整体一致，AGPL-3.0。谁部署修改版对外提供服务，
 须按 AGPL 公开其修改后的源码——和扩展端同一个立场：不许拿它去锁用户。
+
+## 0.3.0 部署差异
+
+扩展创建时发送可选的 requestKey（两个随机 UUID 串联，按管理密钥保护，不记录）。
+同一标识在新 Worker 的一小时客户端重试窗口内复用同一条记录，重试会覆盖内容。
+旧客户端省略时保持原有行为。不要在日志中记录请求体、完整路径或授权头。
+本机 Mock 测试不需要任何云端凭据。远程预览必须单独创建 KV 并设置 preview_id。
+正式更新先验证 Worker，再提交扩展。删除、换链及更新均受 KV 最终一致性约束，换链也不是事务。

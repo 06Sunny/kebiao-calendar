@@ -23,7 +23,8 @@ workers_dev = true
 [[kv_namespaces]]
 binding = "CAL_KV"
 id = "bd755ad44b0148dd9b14d5b680fbccf1"
-preview_id = "bd755ad44b0148dd9b14d5b680fbccf1"
+# 远程预览前另建 KV，禁止复用生产绑定
+# preview_id = "REPLACE_WITH_SEPARATE_PREVIEW_ID"
 
 [vars]
 # 可选：绑自定义域名后填这里，API 返回的订阅链接会用这个域名生成。

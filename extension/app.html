@@ -1,104 +1,189 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>自由课表</title>
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<main class="page">
-  <header class="topbar">
-    <div>
-      <h1>自由课表</h1>
-      <p class="status-line" id="statusLine">正在读取…</p>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>自由课表</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="topbar">
+        <div>
+          <h1>自由课表</h1>
+          <p class="status-line" id="statusLine" role="status">正在读取…</p>
+        </div>
+        <button
+          id="settingsBtn"
+          aria-expanded="false"
+          aria-controls="settings"
+          class="icon-btn"
+          aria-label="设置"
+        >
+          ···
+        </button>
+      </header>
+
+      <section id="settings" class="settings" hidden>
+        <div class="grid">
+          <div>
+            <label for="semesterStart">已知教学周的任意一天</label>
+            <input id="semesterStart" type="date" />
+            <div class="hint" id="alignHint">
+              选第一周里任意一天，自动对齐到周一。不选不生成，免得猜错全学期错位。
+            </div>
+          </div>
+          <div>
+            <label for="anchorWeek">这一天是第几教学周</label>
+            <input id="anchorWeek" type="number" min="1" max="30" value="1" />
+            <div class="hint">开学第一周填 1；中途导入就填当前周次，自动反推开学周一。</div>
+          </div>
+          <div>
+            <label for="skipHolidays">法定节假日</label>
+            <select id="skipHolidays">
+              <option value="1" selected>自动剔除，调休日补课</option>
+              <option value="0">不剔除，全部生成</option>
+            </select>
+            <div class="hint">
+              按国务院公布的放假安排（内置 2026、2027 年）。补课星期为推断，学校通知不同请核对。
+            </div>
+          </div>
+          <div>
+            <label for="calendarName">日历名称</label>
+            <input id="calendarName" type="text" value="我的课表" />
+          </div>
+          <div>
+            <label for="reminder">课前提醒</label>
+            <select id="reminder">
+              <option value="-1">不提醒</option>
+              <option value="10">提前 10 分钟</option>
+              <option value="30" selected>提前 30 分钟</option>
+              <option value="60">提前 1 小时</option>
+            </select>
+          </div>
+        </div>
+        <details class="fold">
+          <summary>节次作息 <span class="fold-note" id="periodNote">未确认</span></summary>
+          <label for="profile">搜索本机作息（学校 / 校区 / 季节）</label>
+          <input id="profile" list="profiles" placeholder="例如 示例大学 / 北区 / 夏季" /><datalist
+            id="profiles"
+          ></datalist>
+          <div class="row-actions">
+            <button id="loadProfile">加载</button><button id="saveProfile">保存到本机</button
+            ><button id="exportProfile">导出 JSON</button>
+          </div>
+          <label for="loadFile">导入作息 JSON</label><input type="file" id="loadFile" accept=".json" />
+          <label for="periodTimes"
+            >每行：节次 开始 结束。读课表时会自动按课表页节次列填好，一般不用改。</label
+          >
+          <textarea id="periodTimes" rows="6" spellcheck="false"></textarea>
+          <label><input type="checkbox" id="verified" />已核对上课时间</label>
+          <label for="changes">学校调休覆盖，每行填补课日和原课日期，填 - 取消补课</label>
+          <textarea id="changes" rows="2" placeholder="2026-09-20 2026-10-06"></textarea>
+        </details>
+        <details class="fold">
+          <summary>导入课程 JSON</summary>
+          <label for="system">选择数据格式，仅粘贴课程字段</label>
+          <select id="system">
+            <option value="zf">新正方 kbList</option>
+            <option value="jinzhi">金智字段（实验）</option>
+            <option value="shuwei">树维字段（实验）</option>
+          </select>
+          <textarea
+            aria-label="课程 JSON"
+            id="kbJson"
+            rows="4"
+            placeholder='{"kbList":[{"kcmc":"高等数学","xm":"张三","cdmc":"文清507","xqj":"1","jcs":"1-2","zcd":"1-16周"}]}'
+          ></textarea>
+          <div class="row-actions">
+            <button id="importJson" class="btn-ghost btn-small">解析 JSON</button>
+          </div>
+        </details>
+        <details id="helper" class="fold">
+          <summary>本地识别助手</summary>
+          <p class="hint">
+            按原表从 1 开始计数。无表头填 0，节次已写在课程内可填
+            0。也可从课表复制纯课程区域，粘贴制表符分隔的表格。
+          </p>
+          <label for="paste">粘贴课程区域（可选）</label><textarea id="paste" rows="3"></textarea>
+          <div class="grid">
+            <label>表格序号<input type="number" id="tableNo" min="1" value="1" /></label>
+            <label>表头行<input type="number" id="head" min="0" value="1" /></label>
+            <label>星期起始列<input type="number" id="first" min="1" value="2" /></label>
+            <label>节次列<input type="number" id="period" min="0" value="1" /></label>
+            <label
+              >首日<select id="sunday">
+                <option value="0">周一</option>
+                <option value="1">周日</option>
+              </select></label
+            >
+            <label>课程分隔符<input id="sep" placeholder="例如 |" /></label>
+          </div>
+          <button id="remap">预览识别结果</button>
+        </details>
+        <div class="row-actions">
+          <button id="addCourse" class="btn-ghost btn-small">＋ 添加一门课</button>
+        </div>
+      </section>
+
+      <p id="diagnostics" role="status"></p>
+      <div id="review" hidden>
+        <label><input type="checkbox" id="checked" />已对照原表核对课程数量、星期、节次和周次</label>
+      </div>
+      <section id="gridWrap" class="grid-wrap"></section>
+
+      <p class="privacy">
+        <a href="privacy.html" target="_blank" rel="noopener">隐私说明</a> · 点任意课程可修改。生成
+        <b>.ics</b> 后发到手机点开，即可加入手机原生日历（iPhone、安卓、Google 日历、Outlook 都支持）。
+        解析和生成全部在本地完成，不注册账号、不读取密码。默认不上传课表；只有你主动点「iPhone
+        扫码订阅」并确认上传时，
+        课表才会存到订阅服务器生成链接，可随时删除或换链接，按最后教学周后约两周过期，最长 366 天。开源
+        AGPL-3.0。
+      </p>
+    </main>
+
+    <div class="sticky-bar">
+      <div class="sticky-inner">
+        <div id="summary" class="summary">还没有课程</div>
+        <button id="subscribeBtn" class="btn-ghost btn-sub">iPhone 扫码订阅</button>
+        <button disabled id="generate" class="btn-primary">生成 .ics 日历文件</button>
+      </div>
+      <div role="status" id="result" class="sticky-result"></div>
     </div>
-    <button id="settingsBtn" class="icon-btn" aria-label="设置">···</button>
-  </header>
 
-  <section id="settings" class="settings" hidden>
-    <div class="grid">
-      <div>
-        <label for="semesterStart">第一周的任意一天</label>
-        <input id="semesterStart" type="date">
-        <div class="hint" id="alignHint">选第一周里任意一天，自动对齐到周一。不选不生成，免得猜错全学期错位。</div>
-      </div>
-      <div>
-        <label for="anchorWeek">这一天是第几教学周</label>
-        <input id="anchorWeek" type="number" min="1" max="30" value="1">
-        <div class="hint">开学第一周填 1；中途导入就填当前周次，自动反推开学周一。</div>
-      </div>
-      <div>
-        <label for="skipHolidays">法定节假日</label>
-        <select id="skipHolidays">
-          <option value="1" selected>自动剔除，调休日补课</option>
-          <option value="0">不剔除，全部生成</option>
-        </select>
-        <div class="hint">按国务院公布的放假安排（内置 2026、2027 年）。补课星期为推断，学校通知不同请核对。</div>
-      </div>
-      <div>
-        <label for="calendarName">日历名称</label>
-        <input id="calendarName" type="text" value="我的课表">
-      </div>
-      <div>
-        <label for="reminder">课前提醒</label>
-        <select id="reminder">
-          <option value="-1">不提醒</option>
-          <option value="10">提前 10 分钟</option>
-          <option value="30" selected>提前 30 分钟</option>
-          <option value="60">提前 1 小时</option>
-        </select>
-      </div>
-    </div>
-    <details class="fold">
-      <summary>节次作息 <span class="fold-note" id="periodNote">默认广州大学实测作息</span></summary>
-      <label for="periodTimes">每行：节次 开始 结束。读课表时会自动按课表页节次列填好，一般不用改。</label>
-      <textarea id="periodTimes" rows="6" spellcheck="false"></textarea>
-    </details>
-    <details class="fold">
-      <summary>高级：粘贴新正方教务 kbList JSON</summary>
-      <textarea id="kbJson" rows="4" placeholder='{"kbList":[{"kcmc":"高等数学","xm":"张三","cdmc":"文清507","xqj":"1","jcs":"1-2","zcd":"1-16周"}]}'></textarea>
-      <div class="row-actions">
-        <button id="importJson" class="btn-ghost btn-small">解析 JSON</button>
-      </div>
-    </details>
-    <div class="row-actions">
-      <button id="addCourse" class="btn-ghost btn-small">＋ 添加一门课</button>
-    </div>
-  </section>
+    <div id="sheetBackdrop" class="sheet-backdrop" hidden></div>
+    <section
+      role="dialog"
+      aria-modal="true"
+      tabindex="-1"
+      id="sheet"
+      class="sheet"
+      hidden
+      aria-label="编辑课程"
+    >
+      <div class="sheet-grabber"></div>
+      <div id="sheetBody"></div>
+    </section>
 
-  <section id="gridWrap" class="grid-wrap"></section>
+    <div id="subBackdrop" class="sheet-backdrop" hidden></div>
+    <section
+      role="dialog"
+      aria-modal="true"
+      tabindex="-1"
+      id="subSheet"
+      class="sheet"
+      hidden
+      aria-label="扫码订阅"
+    >
+      <div class="sheet-grabber"></div>
+      <button id="closeSub" aria-label="关闭订阅">关闭</button>
+      <div id="subBody"></div>
+    </section>
 
-  <p class="privacy">点任意课程可修改。生成 <b>.ics</b> 后发到手机点开，即可加入手机原生日历（iPhone、安卓、Google 日历、Outlook 都支持）。
-  解析和生成全部在本地完成，不注册账号、不读取密码。默认不上传课表；只有你主动点「iPhone 扫码订阅」并确认上传时，
-  课表才会存到订阅服务器生成链接，可随时删除或换链接，学期末自动过期。开源 AGPL-3.0。</p>
-</main>
-
-<div class="sticky-bar">
-  <div class="sticky-inner">
-    <div id="summary" class="summary">还没有课程</div>
-    <button id="subscribeBtn" class="btn-ghost btn-sub">iPhone 扫码订阅</button>
-    <button id="generate" class="btn-primary">生成 .ics 日历文件</button>
-  </div>
-  <div id="result" class="sticky-result"></div>
-</div>
-
-<div id="sheetBackdrop" class="sheet-backdrop" hidden></div>
-<section id="sheet" class="sheet" hidden aria-label="编辑课程">
-  <div class="sheet-grabber"></div>
-  <div id="sheetBody"></div>
-</section>
-
-<div id="subBackdrop" class="sheet-backdrop" hidden></div>
-<section id="subSheet" class="sheet" hidden aria-label="扫码订阅">
-  <div class="sheet-grabber"></div>
-  <div id="subBody"></div>
-</section>
-
-<script src="lib/parser.js"></script>
-<script src="lib/holidays.js"></script>
-<script src="lib/ics.js"></script>
-<script src="lib/qrcode.js"></script>
-<script src="app.js"></script>
-</body>
+    <script src="lib/parser.js"></script>
+    <script src="lib/holidays.js"></script>
+    <script src="lib/ics.js"></script>
+    <script src="lib/qrcode.js"></script>
+    <script src="app.js"></script>
+  </body>
 </html>

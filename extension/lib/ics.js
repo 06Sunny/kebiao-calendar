@@ -15,7 +15,7 @@
       .replace(/\\/g, '\\\\')
       .replace(/;/g, '\\;')
       .replace(/,/g, '\\,')
-      .replace(/\n/g, '\\n');
+      .replace(/\r\n?|\n/g, '\\n');
   }
 
   function foldLine(line) {
@@ -192,7 +192,7 @@
       if (c.location) lines.push('LOCATION:' + escapeText(c.location));
       var desc = [];
       if (extraDesc) desc.push(extraDesc);
-      if (c.teacher) desc.push('教师：' + c.teacher);
+      if (!opts.omitTeacher && c.teacher) desc.push('教师：' + c.teacher);
       desc.push('第 ' + week + ' 周 · 第 ' + c.startPeriod +
         (c.endPeriod !== c.startPeriod ? '-' + c.endPeriod : '') + ' 节');
       lines.push('DESCRIPTION:' + escapeText(desc.join('\n')));
@@ -232,9 +232,9 @@
             return;
           }
         }
-        // UID 种子与旧版一致：同一课程同一周次重导不会在日历里重复
+        // 按学期区分 UID，同一学期同一节重导保持稳定。
         pushEvent(c, d, week,
-          [c.name, c.weekday, c.startPeriod, c.endPeriod, week, c.location].join('|'), null);
+          [isoDate(monday), c.name, c.weekday, c.startPeriod, c.endPeriod, week, c.location].join('|'), null);
       });
     });
 
@@ -245,19 +245,23 @@
     var rangeEnd = isoDate(rangeEndDate);
 
     if (holidays && includeMakeup && maxWeek > 0) {
-      var makeupList = holidays.makeupDaysBetween(rangeStart, rangeEnd);
+      // A last-week holiday may be made up on the following weekend.
+      var extendedEnd = new Date(rangeEndDate);
+      extendedEnd.setDate(extendedEnd.getDate()+14);
+      var makeupList = holidays.makeupDaysBetween(rangeStart, isoDate(extendedEnd));
       var byDate = {};
       makeupList.forEach(function (m) { byDate[m.date] = m; });
       var overrides = opts.makeupOverrides || {};
       Object.keys(overrides).forEach(function (dateStr) {
         var v = overrides[dateStr];
         if (v === null || v === false) { delete byDate[dateStr]; return; }
-        var wd = Number(v);
+        var source = typeof v === 'string' && /^\d{4}-/.test(v) ? v : null;
+        var wd = source ? (parseISODate(source).getUTCDay() || 7) : Number(v);
         if (!(wd >= 1 && wd <= 7)) return;
-        if (dateStr < rangeStart || dateStr > rangeEnd) return;
+        if (dateStr < rangeStart || dateStr > isoDate(extendedEnd)) return;
         byDate[dateStr] = {
           date: dateStr, weekday: wd,
-          replaces: byDate[dateStr] ? byDate[dateStr].replaces : null,
+          replaces: source || (byDate[dateStr] && byDate[dateStr].weekday === wd ? byDate[dateStr].replaces : null),
           name: byDate[dateStr] ? byDate[dateStr].name : '调休'
         };
       });
@@ -265,17 +269,16 @@
       Object.keys(byDate).sort().forEach(function (dateStr) {
         var m = byDate[dateStr];
         if (holidays.isHoliday(dateStr)) return; // 数据异常/覆盖冲突时以放假为准
-        var week = weekNumberOf(dateStr, rangeStart);
+        var week = weekNumberOf(m.replaces || dateStr, rangeStart);
         if (week < 1 || week > maxWeek) return;
         var actualWeekday = ((parseISODate(dateStr).getUTCDay() + 6) % 7) + 1;
-        var d = new Date(monday);
-        d.setDate(d.getDate() + (week - 1) * 7 + (actualWeekday - 1));
+        var d = new Date(dateStr + "T12:00:00");
         usable.forEach(function (c) {
           if (c.weekday !== m.weekday) return;
-          if (c.weekday === actualWeekday) return; // 当天本就有这门课，不重复生成
+          if (c.weekday === actualWeekday && c.weeks.includes(weekNumberOf(dateStr, rangeStart))) return; // 当天本就有这门课，不重复生成
           if (c.weeks.indexOf(week) < 0) return;
           var ok = pushEvent(c, d, week,
-            [c.name, c.weekday, c.startPeriod, c.endPeriod, week, c.location,
+            [isoDate(monday), c.name, c.weekday, c.startPeriod, c.endPeriod, week, c.location,
              'makeup', dateStr].join('|'),
             '调休补课（补周' + WEEKDAY_CN[m.weekday - 1] + '的课' +
               (m.replaces ? '，原定 ' + m.replaces : '') + '）');

@@ -1,0 +1,20 @@
+name: Local calendar checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tz: [Asia/Shanghai, America/New_York]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/*.test.js server/worker.test.js
+      - run: for file in extension/*.js extension/lib/*.js; do node --check "$file"; done
+      - run: cmp PRIVACY.md extension/PRIVACY.md && cmp LICENSE extension/LICENSE

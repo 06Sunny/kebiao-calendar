@@ -41,6 +41,8 @@ assert.strictEqual(holidays.holidayOn('2027-04-06'), null);
 assert.strictEqual(holidays.makeupWeekday('2026-09-20'), 2, '2026 国庆调休：9月20日补周二');
 assert.strictEqual(holidays.makeupWeekday('2026-10-10'), 3, '2026 国庆调休：10月10日补周三');
 assert.strictEqual(holidays.makeupWeekday('2027-05-08'), 3, '2027 劳动节调休：5月8日补周三');
+assert.strictEqual(holidays.makeupWeekday('2027-10-09'), 4, '2027 国庆后调休为 10 月 9 日，补周四为推断');
+assert.strictEqual(holidays.makeupWeekday('2027-10-10'), null);
 assert.strictEqual(holidays.makeupWeekday('2027-05-10'), null, '普通周一不是补课日');
 assert.strictEqual(holidays.makeupOn('2026-10-10').replaces, '2026-10-07');
 const y2027 = holidays.holidaysForYear(2027);
@@ -125,7 +127,7 @@ const outCancel = ics.generateICS(spring, {
 assert.deepStrictEqual([outCancel.eventCount, outCancel.makeupEvents], [28, 0]);
 
 // ---- 场景 B：2026 秋季，2026-09-14（周一）开学，周二/周三/周五课各 1-6 周 ----
-// 周二：10月6日国庆剔除，9月20日（周日）提前补周二（记第1周）→ 6 次
+// 周二：10月6日国庆剔除，9月20日（周日）提前补周二（记第4周）→ 6 次
 // 周三：10月7日国庆剔除，10月10日（周六）补周三（记第4周）→ 6 次
 // 周五：9月25日中秋、10月2日国庆剔除，无补课 → 4 次；总数 16，剔除 4，补课 2
 const autumn = [course('示例课程丙', 2, 6), course('示例课程丁', 3, 6), course('示例课程戊', 5, 6)];
@@ -139,7 +141,7 @@ const makeupB = evB.filter(e => e.description.includes('调休补课'))
   .sort((a, b) => a.date < b.date ? -1 : 1);
 assert.deepStrictEqual(makeupB.map(e => [e.date, e.summary]),
   [['2026-09-20', '示例课程丙'], ['2026-10-10', '示例课程丁']]);
-assert.ok(makeupB[0].description.includes('第 1 周'), '提前补课记补课日所在周');
+assert.ok(makeupB[0].description.includes('第 4 周'), '提前补课记原定教学周');
 assert.ok(makeupB[1].description.includes('第 4 周'));
 assert.ok(makeupB[0].description.includes('原定 2026-10-06'));
 for (const gone of ['2026-09-25', '2026-10-02', '2026-10-06', '2026-10-07']) {

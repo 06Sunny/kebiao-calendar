@@ -1,16 +1,19 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<title>自由课表</title>
-<link rel="stylesheet" href="style.css">
-</head>
-<body class="popup">
-  <h1>自由课表</h1>
-  <p class="popup-status">完全免费的课表导入工具。打开你的个人课表页，点下面读取。只读课表表格，本地解析，不碰账号密码。</p>
-  <button id="read" class="btn-primary">读取当前页课表</button>
-  <button id="demo" class="btn-ghost">先看示例演示</button>
-  <div id="status" class="status"></div>
-  <script src="popup.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <title>自由课表</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="popup">
+    <h1>自由课表</h1>
+    <p class="popup-status">
+      完全免费的课表导入工具。打开你的个人课表页，点下面读取。在当前页识别课表，本地解析，不碰账号密码。
+    </p>
+    <button id="read" class="btn-primary">读取当前页课表</button>
+    <button id="demo" class="btn-ghost">先看示例演示</button>
+    <button id="manual" class="btn-ghost">手动导入或管理订阅</button>
+    <div id="status" role="status" class="status"></div>
+    <script src="popup.js"></script>
+  </body>
 </html>

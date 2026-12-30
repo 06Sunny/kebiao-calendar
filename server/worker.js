@@ -21,7 +21,7 @@
  *                                         → 201 {token, subscribeUrl, webcalUrl, manageKey, expiresAt}
  *   GET    /cal/<token>.ics               拉取日历（text/calendar，短缓存，支持 ETag/304）
  *   PUT    /api/calendars/<token>         更新内容 {ics, expiresAt?}（带 manageKey，链接不变）
- *   POST   /api/calendars/<token>/rotate  换 token（带 manageKey，旧链接立即失效）
+ *   POST   /api/calendars/<token>/rotate  换 token（带 manageKey，撤销旧链接，跨节点可能延迟）
  *   DELETE /api/calendars/<token>         删除（带 manageKey）
  *   GET    /healthz                       健康检查
  *
@@ -258,6 +258,7 @@ async function authorizeManage(request, env, token, now, cors) {
   if (!key) {
     return { response: errorResponse(401, 'manage_key_required', '缺少 X-Manage-Key 请求头', cors) };
   }
+  if (!TOKEN_RE.test(token)) return { response: errorResponse(404,'not_found','链接不存在',cors) };
   const record = await readLiveRecord(env, token, now);
   if (!record) {
     return { response: errorResponse(404, 'not_found', '日历不存在或已过期', cors) };
@@ -281,7 +282,23 @@ async function readJsonBody(request, cors) {
   if (declared > MAX_BODY_BYTES) {
     return { response: errorResponse(413, 'payload_too_large', '请求体过大', cors) };
   }
-  const text = await request.text();
+  let text = '';
+  const reader = request.body?.getReader();
+  if (reader) {
+    const decoder = new TextDecoder();
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return {response:errorResponse(413, 'payload_too_large', '请求体过大', cors)};
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  }
   if (encoder.encode(text).byteLength > MAX_BODY_BYTES) {
     return { response: errorResponse(413, 'payload_too_large', '请求体过大', cors) };
   }
@@ -331,8 +348,14 @@ async function handleCreate(request, env, now, cors) {
   const { expiresAt, error } = resolveExpiresAt(body.expiresAt, now);
   if (error) return errorResponse(400, 'invalid_expires_at', error, cors);
 
-  const token = randomBase64Url(TOKEN_BYTES);
-  const manageKey = randomBase64Url(MANAGE_KEY_BYTES);
+  // Optional high-entropy client key keeps a retry on the same record.
+  // Never store the raw key. Legacy clients still receive fresh random values.
+  const retry = body.requestKey;
+  if (retry !== undefined && !/^[a-f0-9-]{72}$/.test(String(retry))) {
+    return errorResponse(400, 'invalid_request_key', '重试标识格式错误', cors);
+  }
+  const token = retry ? (await sha256Hex('calendar:'+retry)).slice(0,48) : randomBase64Url(TOKEN_BYTES);
+  const manageKey = retry ? await sha256Hex('manage:'+retry) : randomBase64Url(MANAGE_KEY_BYTES);
   await writeRecord(env, token, {
     ics: body.ics,
     expiresAt,
@@ -361,7 +384,7 @@ async function handleGetCalendar(request, env, token, now) {
   const headers = {
     'Content-Type': 'text/calendar; charset=utf-8',
     // 短缓存：调课更新后最多几分钟同步到手机；过期/删除不靠缓存兜底。
-    'Cache-Control': 'public, max-age=300',
+    'Cache-Control': 'private, no-store',
     'Content-Disposition': 'inline; filename="kebiao.ics"',
     'X-Content-Type-Options': 'nosniff',
     ETag: etag,
@@ -438,6 +461,14 @@ async function handleDelete(request, env, token, now, cors) {
  * 不需要真的起 Worker 运行时。now 可注入，方便测过期逻辑。
  */
 export async function handleRequest(request, env, now = Date.now()) {
+  try {
+    return await dispatch(request, env, now);
+  } catch {
+    const decision = corsDecision(request, env);
+    return errorResponse(503, 'service_unavailable', '服务暂不可用，请稍后重试', decision.allowed ? corsHeaders(decision) : {});
+  }
+}
+async function dispatch(request, env, now) {
   if (!env || !env.CAL_KV) {
     return errorResponse(500, 'server_misconfigured', '服务端未绑定 KV（CAL_KV）');
   }
@@ -451,7 +482,7 @@ export async function handleRequest(request, env, now = Date.now()) {
     if (method !== 'GET' && method !== 'HEAD') {
       return errorResponse(405, 'method_not_allowed', '只支持 GET');
     }
-    return handleGetCalendar(request, env, decodeURIComponent(calMatch[1]), now);
+    return handleGetCalendar(request, env, calMatch[1], now);
   }
 
   if (path === '/healthz' && method === 'GET') {
@@ -477,12 +508,12 @@ export async function handleRequest(request, env, now = Date.now()) {
   const rotateMatch = /^\/api\/calendars\/([^/]+)\/rotate$/.exec(path);
   if (rotateMatch) {
     if (method !== 'POST') return errorResponse(405, 'method_not_allowed', '只支持 POST', cors);
-    return handleRotate(request, env, decodeURIComponent(rotateMatch[1]), now, cors);
+    return handleRotate(request, env, rotateMatch[1], now, cors);
   }
 
   const itemMatch = /^\/api\/calendars\/([^/]+)$/.exec(path);
   if (itemMatch) {
-    const token = decodeURIComponent(itemMatch[1]);
+    const token = itemMatch[1];
     if (method === 'PUT') return handleUpdate(request, env, token, now, cors);
     if (method === 'DELETE') return handleDelete(request, env, token, now, cors);
     return errorResponse(405, 'method_not_allowed', '只支持 PUT / DELETE', cors);

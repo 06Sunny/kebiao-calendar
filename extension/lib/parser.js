@@ -91,6 +91,7 @@
   // 行首节次："第1-2节" / "1-2节" / "第3节" / "1" / "08:00-08:45"
   function parsePeriod(text) {
     var t = clean(text);
+    if(/^\d{1,2}\s*[-~至～]\s*\d{1,2}$/.test(t)) t+='节';
     var m = t.match(/(?:第)?(\d{1,2})\s*[-~～至]\s*(\d{1,2})\s*节/);
     if (m) return { start: +m[1], end: +m[2] };
     m = t.match(/第(\d{1,2})节/);
@@ -157,9 +158,21 @@
   }
 
   function splitBlocks(cellText) {
+    // Expand separated periods before parsing each block.
     var text = String(cellText || '').replace(/\r/g, '');
     // 强智同格多门课常用一串横线（--------）分隔，也可能没有空行包裹；
     // 正方的 --- 分隔线则在独立一行。两种都切。
+    var lines = text.split('\n'), seenTime = false;
+    lines.forEach(function(line,index){
+      if (/^[-—_]{3,}$/.test(line.trim()) || !line.trim()) seenTime=false;
+      if (!parseBracketTime(line)) return;
+      if (seenTime && index) {
+        var pos = /^\s*\d/.test(line) && !parseBracketTime(lines[index-1]) ? index-1 : index;
+        lines[pos] = '\n---\n' + lines[pos];
+      }
+      seenTime = true;
+    });
+    text = lines.join('\n');
     var parts = text.split(/\n\s*[-—_]{3,}\s*\n|[-—_]{5,}|\n{2,}/)
       .map(function (b) { return b.trim(); })
       .filter(Boolean);
@@ -175,7 +188,11 @@
         blocks.push(part);
       }
     });
-    return blocks.length ? blocks : (text.trim() ? [text.trim()] : []);
+    return blocks.flatMap(function(block){
+      var list=block.match(/\[(\d{1,2}(?:[,，、]\d{1,2})+)(节次|节)?\]/);
+      if(!list || !parseBracketTime(block))return [block];
+      return list[1].split(/[,，、]/).map(n=>block.replace(list[0],'['+n+(list[2]||'')+']'));
+    });
   }
 
   var LOCATION_HINT = /(教室|实验室|机房|体育场|体育馆|操场|游泳馆|楼|厅|馆|场|室|@)/;
@@ -347,7 +364,7 @@
         });
       });
     }
-    return courses;
+    return courses.length ? courses : null;
   }
 
   // 列表型课表：每行一门课，表头含课程/星期/节次/周次。
@@ -370,12 +387,12 @@
       if (cName < 0) cName = findCol(/课程|科目/, /代码|编号|类别|性质|学分/);
       var cand = {
         name: cName,
-        weekday: findCol(/星期|周几|上课日/),
+        weekday: findCol(/星期|周几|上课日|^周[几序]$|^礼拜$/),
         time: findCol(/上课时间|时间地点|^时间$/),
         // 「周次(节次)」是合并列，交给括号时间解析，不要当纯节次列
         period: findCol(/节次|节数|上课节次|^节$/, /周次/),
-        weeks: findCol(/周次|周数|教学周/),
-        loc: findCol(/上课地点|地点|教室/),
+        weeks: findCol(/周次|周数|教学周|上课周|授课周/),
+        loc: findCol(/上课地点|地点|教室|上课场所/),
         teacher: findCol(/教师|老师|任课|授课|讲师/)
       };
       if (cand.loc < 0) cand.loc = findCol(/校区/);
@@ -393,6 +410,10 @@
       var name = clean(row[cols.name]);
       if (!name || /^(?:课程名称|课程名|科目名称|科目名|课程|科目)$/.test(name)) continue;
       var rowText = row.join(' ');
+      // 金智、树维等列表的独立起止节次或逗号节次
+      var heads=rows[headerIdx].map(clean);
+      var first=heads.findIndex(h=>/^(起始节次?|开始节次?|起始小节)$/.test(h));
+      var last=heads.findIndex(h=>/^(结束节次?|终止节次?|结束小节)$/.test(h));
       var bracket = parseBracketTime(rowText);
 
       var weekday = null;
@@ -411,6 +432,7 @@
         period = parsePeriod(pCell) ||
           (/^\d{1,2}\s*[-~～至]\s*\d{1,2}$/.test(pCell) ? parsePeriod(pCell + '节') : null);
       }
+      if(first>=0 && last>=0) period=parsePeriod(row[first]+'-'+row[last]+'节');
       if (!period && bracket) period = { start: bracket.start, end: bracket.end };
       if (!period && cols.time >= 0) period = parsePeriod(row[cols.time]);
       if (!weekday || !period) continue;
@@ -515,12 +537,14 @@
   // class="td" 单元格顺序定星期；纯文本里 class 已丢失，只能按列序猜）。
   // 为避免误伤，要求单元格带青果括号时间、且至少解析出 2 门课。
   function parseQingguoLegacyGrid(rows) {
+    const startCol = rows.some(r => !parseBracketTime(r[0]) && (parsePeriod(r[0]) || /^\d{1,2}-\d{1,2}$/.test(clean(r[0])))) ? 1 : 0;
     var courses = [];
     rows.forEach(function (row) {
       if (!row || row.length < 5) return;
       if (/^备注/.test(clean(row[0]))) return;
       // 首格带括号时间说明没有节次列，首格就是周一；否则首格是节次标签
-      var startCol = parseBracketTime(row[0]) ? 0 : 1;
+
+      if (startCol && parseBracketTime(row[0])) return;
       for (var c = startCol; c < row.length && c - startCol < 7; c++) {
         if (!clean(row[c]) || !parseBracketTime(row[c])) continue;
         var prevName = '';
@@ -530,7 +554,7 @@
         });
       }
     });
-    return courses.length >= 2 ? courses : null;
+    return courses.length ? courses : null;
   }
 
   // 强智入口（未实测、不保证）：kbtable 网格 + 列表两种形态，
@@ -557,18 +581,29 @@
     return mergeContiguous(dedupeSubset(all));
   }
 
-  function parseTables(tables) {
-    var system = detectSystem(tables);
-    if (system === 'qiangzhi') return parseQiangzhi(tables);
-    if (system === 'qingguo') return parseQingguo(tables);
-    var all = [];
-    (tables || []).forEach(function (table) {
-      var rows = (table && table.rows) || [];
-      var courses = parseGridTable(rows) || parseListTable(rows);
-      if (courses) all = all.concat(courses);
+  // Score each table independently. Empty arrays must not suppress a fallback.
+  function inspect(tables){
+    const courses=[],warnings=[],unresolved=[];
+    (tables||[]).forEach((table,i)=>{
+      const rows=table.rows||[], system=detectSystem([table]);
+      const candidates=[parseGridTable(rows),parseListTable(rows)].filter(x=>x?.length);
+      if(!candidates.length && system==='qingguo'){
+        const legacy=parseQingguoLegacyGrid(rows);
+        if(legacy?.length){
+          candidates.push(legacy);
+          warnings.push('表 '+(i+1)+' 无星期表头，按周一首列推断，请核对或手动映射');
+        }
+      }
+      const score=list=>list.reduce((n,c)=>n+(c.weeks.length?4:0)+(c.location?1:0)+1,0);
+      candidates.sort((a,b)=>score(b)-score(a));
+      if(!candidates.length){unresolved.push(i+1);return}
+      if(candidates.length>1)warnings.push('表 '+(i+1)+' 存在多种解读，请核对');
+      courses.push(...candidates[0]);
     });
-    return mergeContiguous(dedupeSubset(all));
+    if(unresolved.length)warnings.push('未识别表 '+unresolved.join('、')+'，请检查是否缺课');
+    return {courses:mergeContiguous(dedupeSubset(courses)),warnings,unresolved,system:detectSystem(tables)};
   }
+  function parseTables(tables){return inspect(tables).courses}
 
   // 从课表页节次列读作息：正方节次格为「节号\n开始\n结束」三行。
   // 返回 {1:['08:30','09:15'], ...}，读不到返回空对象。
@@ -578,7 +613,7 @@
       ((table && table.rows) || []).forEach(function (row) {
         (row || []).forEach(function (cell) {
           var m = String(cell || '').trim()
-            .match(/^(\d{1,2})\s*\n\s*(\d{1,2}:\d{2})\s*\n\s*(\d{1,2}:\d{2})$/);
+            .match(/^第?(\d{1,2})节?[\s（(]+(\d{1,2}:\d{2})[\s~～至-]+(\d{1,2}:\d{2})[）)]?$/);
           if (m && !map[+m[1]]) map[+m[1]] = [m[2], m[3]];
         });
       });
@@ -586,7 +621,33 @@
     return map;
   }
 
-  var api = {
+  function adapt(data,system){
+    var rows=Array.isArray(data)?data:data.rows || data.datas?.xskcb?.rows || data.activities;
+    if (!Array.isArray(rows)) throw Error('请提供课程数组');
+    return rows.map(r=>{
+      var j=system==='jinzhi';
+      var weeks=j?r.ZCMC:r.weekIndexes;
+      var values=Array.isArray(weeks)?weeks.map(Number):parseWeekListBare(String(weeks||'').replace(/周$/,''));
+      return {name:clean(j?r.KCM:r.courseName),teacher:clean(j?r.SKJS:r.teacherName),
+        location:clean(j?r.JASMC:r.roomName),weekday:Number(j?r.SKXQ:r.weekday),
+        startPeriod:Number(j?r.KSJC:r.startUnit),endPeriod:Number(j?r.JSJC:r.endUnit),
+        weeks:values.length?values:parseWeeks(weeks)};
+    });
+  }
+  function mapGrid(table,head,first,period,sunday,separator){
+    if(!table || first<1 || period<0 || head<0 || head>=table.rows.length)throw Error('请核对行列编号');
+    if(![first,period,head].every(Number.isInteger)||(period>=first&&period<first+7))throw Error('节次列和星期列不可重叠');
+    var days=sunday?'日一二三四五六':'一二三四五六日';
+    var count=Math.min(7,Math.max(...table.rows.map(r=>r.length))-first+1);
+    if(count<3)throw Error('至少需要三个星期列');
+    var rows=[['节次',...days.slice(0,count)]];
+    for(var r of table.rows.slice(head)){
+      var cells=r.slice(first-1,first-1+count).map(x=>separator?x.split(separator).join('\n---\n'):x);
+      rows.push([period?r[period-1]:'',...cells]);
+    }
+    return parseTables([{rows}]);
+  }
+  var api = {inspect,adapt, mapGrid,
     parseTables: parseTables,
     extractPeriodTimes: extractPeriodTimes,
     parseZhengfangKbList: parseZhengfangKbList,

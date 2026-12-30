@@ -73,7 +73,7 @@ test('创建 → 拉取：返回 token/双链接/manageKey，内容与响应头�
   const got = await handleRequest(req(`/cal/${data.token}.ics`), env, NOW);
   assert.equal(got.status, 200);
   assert.match(got.headers.get('Content-Type'), /^text\/calendar/);
-  assert.match(got.headers.get('Cache-Control'), /max-age=300/);
+  assert.match(got.headers.get('Cache-Control'), /private, no-store/);
   assert.equal(await got.text(), SAMPLE_ICS);
 
   // ETag / 304
@@ -279,4 +279,19 @@ test('默认导出符合 Workers 的 fetch handler 形态', async () => {
   const env = makeEnv();
   const res = await worker.fetch(req('/healthz'), env);
   assert.equal(res.status, 200);
+});
+
+test('同一请求重试复用链接，独立请求隔离',async()=>{
+ const env=makeEnv();
+ const payload={ics:SAMPLE_ICS,requestKey:crypto.randomUUID()+crypto.randomUUID()};
+ const a=await createCalendar(env,payload), b=await createCalendar(env,payload);
+ assert.equal(a.res.status,201);assert.equal(b.data.token,a.data.token);
+ assert.equal(b.data.manageKey,a.data.manageKey);assert.equal(env.store.size,1);
+ assert.ok(![...env.store.values()][0].includes(payload.requestKey));
+ assert.notEqual((await createCalendar(env)).data.token,a.data.token)
+});
+test('KV 故障不暴露内部错误',async()=>{
+ const env=makeEnv();env.CAL_KV.put=()=>{throw Error('internal')};
+ const {res,data}=await createCalendar(env);
+ assert.equal(res.status,503);assert.equal(data.error,'service_unavailable')
 });
