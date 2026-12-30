@@ -156,9 +156,19 @@ function collect() {
   return courses.filter(function (c) { return c.name; });
 }
 
+// 开学对齐：选任意一天 + 第几教学周，反推第一周周一；没选返回 null（不猜）
+function alignedMonday() {
+  var date = document.getElementById('semesterStart').value;
+  if (!date) return null;
+  var week = Number(document.getElementById('anchorWeek').value) || 1;
+  try {
+    return KebiaoICS.semesterStartFromWeek(date, week);
+  } catch (e) { return null; }
+}
+
 function renderSummary() {
   var list = courses.filter(function (c) { return c.name; });
-  var start = document.getElementById('semesterStart').value;
+  var start = alignedMonday();
   var status = document.getElementById('statusLine');
   var summary = document.getElementById('summary');
   if (!list.length) {
@@ -168,6 +178,8 @@ function renderSummary() {
     return;
   }
   var events = list.reduce(function (n, c) { return n + (c.weeks || []).length; }, 0);
+  document.getElementById('generate').disabled = !start;
+  document.getElementById('subscribeBtn').disabled = !start;
   if (start) {
     var monday = KebiaoICS.mondayOf(start);
     var maxWeek = Math.max.apply(null, list.map(function (c) {
@@ -179,9 +191,9 @@ function renderSummary() {
     status.className = 'status-line';
     summary.textContent = events + ' 个上课事件 · ' + fmtCN(monday) + ' 至 ' + fmtCN(end);
   } else {
-    status.textContent = list.length + ' 门课 · 还没填开学日期，点右上角 ··· 设置';
+    status.textContent = '⚠ ' + list.length + ' 门课 · 还没对齐开学日期，点右上角 ··· 选第一周任意一天';
     status.className = 'status-line warn';
-    summary.textContent = events + ' 个上课事件 · 还没填开学日期';
+    summary.textContent = '未对齐开学日期，生成已暂停（不猜日期）';
   }
 }
 
@@ -258,8 +270,11 @@ document.getElementById('generate').addEventListener('click', function () {
   try {
     var list = collect();
     if (!list.length) throw new Error('还没有课程，先读取课表或添加一门课');
+    var monday = alignedMonday();
+    if (!monday) throw new Error('先点右上角 ··· 选第一周任意一天，对齐开学日期');
     var out = KebiaoICS.generateICS(list, {
-      semesterStart: document.getElementById('semesterStart').value,
+      semesterStart: monday,
+      skipHolidays: document.getElementById('skipHolidays').value === '1',
       periodTimes: parsePeriodTimes(),
       reminderMinutes: Number(document.getElementById('reminder').value),
       calendarName: document.getElementById('calendarName').value.trim() || '我的课表'
@@ -289,11 +304,179 @@ document.getElementById('generate').addEventListener('click', function () {
 });
 
 document.getElementById('semesterStart').addEventListener('change', renderSummary);
+document.getElementById('anchorWeek').addEventListener('change', renderSummary);
+document.getElementById('skipHolidays').addEventListener('change', renderSummary);
 document.getElementById('settingsBtn').addEventListener('click', function () {
   var el = document.getElementById('settings');
   el.hidden = !el.hidden;
 });
 document.getElementById('sheetBackdrop').addEventListener('click', closeSheet);
 document.getElementById('periodTimes').addEventListener('change', function () { collect(); render(); });
+
+// ---- iPhone 扫码订阅（主动上传才联网，默认本地下载不变）----
+// 订阅服务部署后把 Worker 地址填这里，如 https://kebiao-cal.<账号>.workers.dev
+var SUBSCRIBE_API = '';
+
+function buildICS() {
+  var list = collect();
+  if (!list.length) throw new Error('还没有课程，先读取课表或添加一门课');
+  var monday = alignedMonday();
+  if (!monday) throw new Error('先对齐开学日期');
+  var out = KebiaoICS.generateICS(list, {
+    semesterStart: monday,
+    skipHolidays: document.getElementById('skipHolidays').value === '1',
+    periodTimes: parsePeriodTimes(),
+    reminderMinutes: Number(document.getElementById('reminder').value),
+    calendarName: document.getElementById('calendarName').value.trim() || '我的课表'
+  });
+  // 学期末 + 两周过期：按最后一节课日期估算
+  var maxWeek = Math.max.apply(null, list.map(function (c) {
+    return Math.max.apply(null, (c.weeks || [1]).concat([1]));
+  }));
+  var end = new Date(KebiaoICS.mondayOf(monday));
+  end.setDate(end.getDate() + maxWeek * 7 + 14);
+  out.expiresAt = end.toISOString();
+  return out;
+}
+
+function qrSvg(text) {
+  var qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  var n = qr.getModuleCount();
+  var cell = 6, quiet = 4, size = (n + quiet * 2) * cell;
+  var rects = '';
+  for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
+    if (qr.isDark(r, c)) {
+      rects += '<rect x="' + (c + quiet) * cell + '" y="' + (r + quiet) * cell +
+        '" width="' + cell + '" height="' + cell + '"/>';
+    }
+  }
+  return '<svg class="qr" viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="订阅二维码">' +
+    '<rect width="' + size + '" height="' + size + '" fill="#fff"/>' +
+    '<g fill="#000">' + rects + '</g></svg>';
+}
+
+function subStore() {
+  return (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
+}
+
+async function openSubscribe() {
+  var body = document.getElementById('subBody');
+  document.getElementById('subBackdrop').hidden = false;
+  document.getElementById('subSheet').hidden = false;
+  if (!SUBSCRIBE_API) {
+    body.innerHTML = '<h2>iPhone 扫码订阅</h2>' +
+      '<p class="sub-note">订阅服务还没部署，这个入口暂时用不了。先用「生成 .ics」发到手机导入，效果一样，只是调课后要重新导入。</p>' +
+      '<div class="sheet-actions"><button class="btn-primary" id="subClose">知道了</button></div>';
+    document.getElementById('subClose').addEventListener('click', closeSubscribe);
+    return;
+  }
+  var saved = null;
+  var store = subStore();
+  if (store) saved = (await store.get(['subscription'])).subscription || null;
+  if (saved && saved.webcalUrl) { renderSubscription(saved); return; }
+  body.innerHTML = '<h2>iPhone 扫码订阅</h2>' +
+    '<p class="sub-note">确认后，课表会上传到订阅服务器，生成一个只有你知道的链接。' +
+    'iPhone 扫码即可订阅，调课后重新上传会自动同步。链接可随时删除或更换，学期末自动过期。' +
+    '不想上传就关掉这里，用本地 .ics 一样免费。</p>' +
+    '<div class="sheet-actions"><button class="del-course" id="subCancel">取消</button>' +
+    '<button class="btn-primary" id="subUpload">上传并生成二维码</button></div>';
+  document.getElementById('subCancel').addEventListener('click', closeSubscribe);
+  document.getElementById('subUpload').addEventListener('click', uploadSubscription);
+}
+
+function renderSubscription(saved) {
+  var body = document.getElementById('subBody');
+  body.innerHTML = '<h2>用 iPhone 相机扫码</h2>' + qrSvg(saved.webcalUrl) +
+    '<p class="sub-note">扫码后点「订阅」。链接别发给别人，拿到链接的人能看到你的课表。</p>' +
+    '<p class="sub-link">' + esc(saved.subscribeUrl) + '</p>' +
+    '<div class="sheet-actions"><button class="del-course" id="subDelete">删除链接</button>' +
+    '<button class="btn-ghost" id="subRotate">换新链接</button>' +
+    '<button class="btn-primary" id="subUpdate">更新课表</button></div>' +
+    '<div id="subMsg"></div>';
+  document.getElementById('subUpdate').addEventListener('click', function () { uploadSubscription(true); });
+  document.getElementById('subRotate').addEventListener('click', rotateSubscription);
+  document.getElementById('subDelete').addEventListener('click', deleteSubscription);
+}
+
+async function apiCall(path, method, payload, manageKey) {
+  var headers = { 'Content-Type': 'application/json' };
+  if (manageKey) headers['X-Manage-Key'] = manageKey;
+  var res = await fetch(SUBSCRIBE_API + path, {
+    method: method, headers: headers,
+    body: payload ? JSON.stringify(payload) : undefined
+  });
+  if (!res.ok) {
+    var msg = '请求失败（' + res.status + '）';
+    try { msg = (await res.json()).message || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+async function uploadSubscription(isUpdate) {
+  var body = document.getElementById('subBody');
+  try {
+    var out = buildICS();
+    var store = subStore();
+    var saved = store ? (await store.get(['subscription'])).subscription : null;
+    var result;
+    if (isUpdate && saved && saved.token) {
+      result = await apiCall('/api/calendars/' + saved.token, 'PUT',
+        { ics: out.ics, expiresAt: out.expiresAt }, saved.manageKey);
+      result = saved;
+    } else {
+      result = await apiCall('/api/calendars', 'POST',
+        { ics: out.ics, expiresAt: out.expiresAt });
+      if (store) await store.set({ subscription: result });
+    }
+    renderSubscription(result);
+    var msg = document.getElementById('subMsg');
+    if (msg) msg.innerHTML = '<div class="ok">已' + (isUpdate ? '更新' : '生成') +
+      '，共 ' + out.eventCount + ' 个事件' +
+      (out.skippedHolidays ? '，节假日剔除 ' + out.skippedHolidays + ' 次' : '') + '。</div>';
+  } catch (e) {
+    body.insertAdjacentHTML('beforeend',
+      '<div class="warnings">' + esc(e.message) + '</div>');
+  }
+}
+
+async function rotateSubscription() {
+  var store = subStore();
+  var saved = store ? (await store.get(['subscription'])).subscription : null;
+  if (!saved) return;
+  try {
+    var result = await apiCall('/api/calendars/' + saved.token + '/rotate', 'POST', null, saved.manageKey);
+    result.manageKey = saved.manageKey;
+    if (store) await store.set({ subscription: result });
+    renderSubscription(result);
+  } catch (e) {
+    document.getElementById('subMsg').innerHTML =
+      '<div class="warnings">' + esc(e.message) + '</div>';
+  }
+}
+
+async function deleteSubscription() {
+  var store = subStore();
+  var saved = store ? (await store.get(['subscription'])).subscription : null;
+  if (!saved) return;
+  try {
+    await apiCall('/api/calendars/' + saved.token, 'DELETE', null, saved.manageKey);
+    if (store) await store.remove(['subscription']);
+    closeSubscribe();
+  } catch (e) {
+    document.getElementById('subMsg').innerHTML =
+      '<div class="warnings">' + esc(e.message) + '</div>';
+  }
+}
+
+function closeSubscribe() {
+  document.getElementById('subBackdrop').hidden = true;
+  document.getElementById('subSheet').hidden = true;
+}
+document.getElementById('subscribeBtn').addEventListener('click', openSubscribe);
+document.getElementById('subBackdrop').addEventListener('click', closeSubscribe);
+
 
 init();

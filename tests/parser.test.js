@@ -52,11 +52,14 @@ assert.strictEqual(kb.length, 1);
 assert.deepStrictEqual([kb[0].weekday, kb[0].startPeriod, kb[0].weeks.length], [4, 3, 15]);
 
 // ICS 生成：2027-03-01 是周一，第 1 周周一 1-2 节
+// skipHolidays:false 测基础生成（默认剔除节假日时 4月5日清明、5月3日劳动节
+// 两个周一会被剔除变 14 次，节假日行为见 holidays.test.js）
 const out = ics.generateICS([math], {
   semesterStart: '2027-03-01',
   periodTimes: { 1: ['08:00', '08:45'], 2: ['08:55', '09:40'] },
   reminderMinutes: 30,
-  calendarName: '我的课表'
+  calendarName: '我的课表',
+  skipHolidays: false
 });
 assert.strictEqual(out.eventCount, 16);
 assert.ok(out.ics.includes('DTSTART;TZID=Asia/Shanghai:20270301T080000'));
@@ -69,7 +72,8 @@ assert.ok(out.ics.includes('\r\n'), 'ICS 应使用 CRLF');
 const out2 = ics.generateICS([math], {
   semesterStart: '2027-03-01',
   periodTimes: { 1: ['08:00', '08:45'], 2: ['08:55', '09:40'] },
-  reminderMinutes: 30
+  reminderMinutes: 30,
+  skipHolidays: false
 });
 const uid = s => s.match(/UID:(.+)/)[1];
 assert.strictEqual(uid(out.ics), uid(out2.ics));

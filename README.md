@@ -15,7 +15,7 @@
 - **数据用开放格式带走**：生成标准 `.ics`，导入苹果 / Google / 安卓日历
 - **用完即走**：一学期打开一次就够，不追求留存
 
-## 当前状态（原型 v0.1）
+## 当前状态（v0.2.0）
 
 - [x] 电脑浏览器插件（Chrome / Edge，Manifest V3）：读取当前页课表表格
 - [x] 本地解析：网格型课表（列=星期、行=节次）、列表型课表、
@@ -27,7 +27,16 @@
       单元格字段顺序固定且带元数据、同格第二块可能无课程名，均已适配；
       插件在真实页面上的端到端点击测试待完成
 - [x] Microsoft Edge 加载项商店上架（v0.1.0，2026-12-28 发布）
-- [ ] 订阅链接 + 二维码扫码导入（调课自动更新）
+- [x] 法定节假日自动剔除 + 调休补课（内置国务院公布的 2026、2027 年安排；
+      补课星期为推断，学校通知不同时请核对，可在设置里关闭）
+- [x] 开学日期对齐：选第一周任意一天自动对齐周一，或填教学周反推；
+      未对齐时暂停生成并明显警告，不猜日期
+- [x] 强智、青果教务课表解析（借鉴 Dawn-Course 公开脚本的字段形态独立实现；
+      **尚未在真实强智/青果页面实测，不保证**，欢迎各校同学拿脱敏结构反馈）
+- [x] iPhone 扫码订阅：扩展端与 Cloudflare Worker + KV 后端（`server/`）已完成，
+      不可猜 token 链接、可删除/换链接/更新、学期末过期；
+      **订阅服务尚未部署**，部署后填入 `extension/app.js` 的 `SUBSCRIBE_API` 即启用，
+      在此之前入口会明说未部署、引导用本地 .ics
 - [ ] 各校适配配置（作息时间、开学日期、教务类型）由同学提交
 
 ## 安装
@@ -37,8 +46,9 @@
 点「获取」即可。也可以在 Edge 加载项商店里搜「自由课表」。
 
 装好后：自己登录教务系统，打开个人课表页，点插件图标 →「读取当前页课表」，
-检查解析结果，填开学第一周周一和本校作息，生成 `.ics`，
-把 `.ics` 发到手机点开，加入原生日历（iPhone、安卓、Google 日历、Outlook 都支持）。
+检查解析结果，在设置里选第一周任意一天对齐开学日期（中途导入填当前教学周），
+生成 `.ics`，把 `.ics` 发到手机点开，加入原生日历（iPhone、安卓、Google 日历、Outlook 都支持）。
+法定节假日的课默认自动剔除、调休日自动补课，可在设置里关闭。
 
 **Chrome 用户 / 开发者模式**：
 
@@ -51,9 +61,14 @@
 
 ## 隐私
 
-解析与生成全部在浏览器本地完成。不读取输入框和密码，不发送网络请求，
+解析与生成全部在浏览器本地完成。不读取输入框和密码。默认不发送网络请求、
 不上传课表。插件权限只有 `activeTab`（你点击时读当前页）、
-`scripting`、`storage`（页面间传递解析结果）。
+`scripting`、`storage`（页面间传递解析结果、保存订阅管理密钥）。
+
+唯一例外是可选的「iPhone 扫码订阅」：只有你主动点击并确认上传时，
+生成的 `.ics` 才会存到订阅服务器（Cloudflare Worker + KV）换取一个不可猜的
+订阅链接；服务器只存课表内容、过期时间和删除密钥的哈希，不存账号与个人信息。
+链接可随时删除或更换，学期末自动过期。不想上传就用本地 `.ics`，功能一样免费。
 
 ## 先行项目与借鉴（先查 GitHub，再动手）
 
@@ -77,14 +92,25 @@
 
 ```
 extension/
-  manifest.json      插件清单（MV3）
+  manifest.json      插件清单（MV3，default_locale zh_CN）
   popup.html/js      点击插件：读取当前页表格
-  app.html/js        预览编辑 + 生成 .ics
-  lib/parser.js      课表解析核心（网格/列表/kbList，纯函数可测）
-  lib/ics.js         ICS 生成（纯函数可测）
+  app.html/js        预览编辑 + 生成 .ics + 扫码订阅
+  lib/parser.js      课表解析核心（正方/强智/青果/网格/列表/kbList，纯函数可测）
+  lib/holidays.js    法定节假日与调休数据（2026、2027 国务院公布）
+  lib/ics.js         ICS 生成 + 节假日剔除/补课 + 开学对齐（纯函数可测）
+  lib/qrcode.js      二维码生成（qrcode-generator，MIT，见文件头声明）
+server/
+  worker.js          扫码订阅后端（Cloudflare Worker + KV，部署见 server/README.md）
 tests/
   parser.test.js     node tests/parser.test.js
+  holidays.test.js   node tests/holidays.test.js
+  systems.test.js    node tests/systems.test.js（强智/青果合成数据，未实测）
+  server/worker.test.js  node --test server/worker.test.js
 ```
+
+第三方署名：二维码库 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)
+（Kazuhiko Arase，MIT，与 AGPL-3.0 兼容，文件头保留原声明）；
+强智/青果字段形态借鉴 Dawn-Course（GPL-3.0）公开脚本，未复制代码。
 
 ## 许可证
 

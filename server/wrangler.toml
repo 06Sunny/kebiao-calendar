@@ -1,0 +1,43 @@
+# 自由课表 · 扫码订阅后端（Cloudflare Worker）
+# 部署步骤见同目录 README.md。这里不放任何真实密钥：
+# account_id / KV namespace id 都是部署者自己账号下的标识，
+# 填好后如果不想公开，可以改用 wrangler 的环境变量或本地覆盖配置，不要把
+# API Token 之类的真密钥写进这个文件。
+
+name = "ziyou-kebiao-cal"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# 部署后默认可用 https://ziyou-kebiao-cal.<你的子域>.workers.dev 访问。
+# 绑了自定义域名后可改成 false，只走自己的域名（订阅链接更短、二维码更稀疏）。
+workers_dev = true
+
+# 如需指定账号，取消下一行注释并填自己的 account_id
+#（Cloudflare 控制台右下角或 `wrangler whoami` 可见）。留空时 wrangler 会询问/自动选择。
+# account_id = "REPLACE_WITH_YOUR_ACCOUNT_ID"
+
+# KV 命名空间：存订阅日历。先执行
+#   wrangler kv namespace create CAL_KV
+#   wrangler kv namespace create CAL_KV --preview
+# 把输出的 id / preview_id 填到下面（占位符不填会部署失败，这是故意的）。
+[[kv_namespaces]]
+binding = "CAL_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+preview_id = "REPLACE_WITH_KV_PREVIEW_NAMESPACE_ID"
+
+[vars]
+# 可选：绑自定义域名后填这里，API 返回的订阅链接会用这个域名生成。
+# 不填则用请求自身的域名（workers.dev 或自定义域名都自动正确）。
+# PUBLIC_BASE_URL = "https://cal.example.com"
+
+# 可选：把 API 收紧到只允许自家扩展调用。填扩展 ID，多个用逗号分隔
+#（Edge 商店版与 Chrome 版 ID 不同，要都填；本地开发的未打包扩展 ID 也可临时加入）。
+# 不填则允许任意 chrome-extension:// / moz-extension:// / safari-web-extension:// 来源，
+# 普通网页来源始终拒绝。
+# ALLOWED_EXTENSION_IDS = "REPLACE_WITH_EXTENSION_ID"
+
+# 可选：绑定自定义域名（域名需已托管在同一 Cloudflare 账号下）。
+# 取消注释并改成自己的域名后 `wrangler deploy` 即可，DNS 记录会自动创建。
+# [[routes]]
+# pattern = "cal.example.com"
+# custom_domain = true
