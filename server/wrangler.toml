@@ -22,8 +22,8 @@ workers_dev = true
 # 把输出的 id / preview_id 填到下面（占位符不填会部署失败，这是故意的）。
 [[kv_namespaces]]
 binding = "CAL_KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
-preview_id = "REPLACE_WITH_KV_PREVIEW_NAMESPACE_ID"
+id = "bd755ad44b0148dd9b14d5b680fbccf1"
+preview_id = "bd755ad44b0148dd9b14d5b680fbccf1"
 
 [vars]
 # 可选：绑自定义域名后填这里，API 返回的订阅链接会用这个域名生成。

@@ -315,7 +315,7 @@ document.getElementById('periodTimes').addEventListener('change', function () { 
 
 // ---- iPhone 扫码订阅（主动上传才联网，默认本地下载不变）----
 // 订阅服务部署后把 Worker 地址填这里，如 https://kebiao-cal.<账号>.workers.dev
-var SUBSCRIBE_API = '';
+var SUBSCRIBE_API = 'https://ziyou-kebiao-cal.s3120269389.workers.dev';
 
 function buildICS() {
   var list = collect();
